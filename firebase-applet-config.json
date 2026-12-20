@@ -1,12 +1,10 @@
 {
-  "projectId": "tutor-pablo",
-  "appId": "1:850053511857:web:53c09692259fa4f8400090",
-  "apiKey": "AIzaSyA2BXfOIOH2OSxe7FM2HK8FGu5YK-gIQag",
-  "authDomain": "tutor-pablo.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-2f36987a-c830-43db-a546-41c8a64c728e",
-  "storageBucket": "tutor-pablo.firebasestorage.app",
-  "messagingSenderId": "850053511857",
-  "measurementId": "",
-  "oAuthClientId": "850053511857-1btvp45llgv29r0nquqqp7dd5qve1s4k.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "projectId": "la-forja-cb9ba",
+  "appId": "1:735553005169:web:0d379bf225bbffa8771dd0",
+  "apiKey": "AIzaSyCCzPu9IGxvzTUiO7V6WIGBhash3p58iCY",
+  "authDomain": "la-forja-cb9ba.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "la-forja-cb9ba.firebasestorage.app",
+  "messagingSenderId": "735553005169",
+  "measurementId": ""
 }
