@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import type { MetconFormat } from '../types';
-import { playCountdownTick, playFinishCue, playRoundStartCue } from '../lib/soundEffects';
+import {
+  playCountdownTick,
+  playFinishCue,
+  playRoundStartCue,
+  unlockAudio,
+} from '../lib/soundEffects';
 
 interface BoxTimerProps {
   initialFormat: MetconFormat;
@@ -121,6 +126,7 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
   }, [phase]);
 
   const handleStartPause = () => {
+    if (soundOn) unlockAudio();
     if (phase === 'idle' || phase === 'finished') {
       setElapsedSec(0);
       elapsedRef.current = 0;
@@ -198,9 +204,9 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
   const progressPct = totalTargetSec > 0 ? Math.min(100, (elapsedSec / totalTargetSec) * 100) : 0;
 
   return (
-    <div className="bg-[#060A12] border border-[#1E2E47] rounded-xl p-5 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-[#0C1320] border border-[#1E2E47] rounded-lg">
+    <div className="bg-[#060A12] border border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-[#0C1320] border border-[#1E2E47] rounded-lg w-full sm:w-auto">
           {(['AMRAP', 'EMOM', 'For Time', 'Tabata'] as MetconFormat[]).map((m) => (
             <button
               key={m}
@@ -211,7 +217,7 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
                 setElapsedSec(0);
                 elapsedRef.current = 0;
               }}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap min-h-[36px] ${
+              className={`px-2 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap min-h-[38px] text-center ${
                 mode === m
                   ? 'bg-[#38BDF8] text-[#03111F] font-semibold'
                   : 'text-[#8FA6C4] hover:text-[#F1F5F9]'
@@ -222,12 +228,13 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
           ))}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between sm:justify-end gap-3">
           {mode !== 'Tabata' && (
             <label className="flex items-center gap-2 text-xs text-[#8FA6C4]">
               <span>Minutos</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={45}
                 value={durationInput}
@@ -242,7 +249,7 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
                   }
                 }}
                 onBlur={(e) => commitDurationInput(e.target.value)}
-                className="w-16 bg-[#0C1320] border border-[#1E2E47] rounded-md px-2 py-1.5 text-center font-mono-tabular text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                className="w-16 min-h-[40px] bg-[#0C1320] border border-[#1E2E47] rounded-md px-2 py-1.5 text-center font-mono-tabular text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
               />
             </label>
           )}
@@ -250,17 +257,17 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
             type="button"
             onClick={() => setSoundOn((s) => !s)}
             aria-label={soundOn ? 'Silenciar cronómetro' : 'Activar sonido del cronómetro'}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#1E2E47] bg-[#0C1320] text-[#8FA6C4] hover:text-[#F1F5F9] transition-colors"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-lg border border-[#1E2E47] bg-[#0C1320] text-[#8FA6C4] hover:text-[#F1F5F9] transition-colors"
           >
             {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
-      <div className="py-4 text-center space-y-2">
+      <div className="py-3 sm:py-4 text-center space-y-2">
         <p className="text-xs font-medium text-[#8FA6C4]">{subStatus}</p>
         <div
-          className={`font-display font-mono-tabular text-6xl sm:text-7xl font-bold tracking-tight leading-none ${
+          className={`font-display font-mono-tabular text-5xl sm:text-7xl font-bold tracking-tight leading-none ${
             phase === 'prep'
               ? 'text-[#7DD3FC]'
               : phase === 'finished'
@@ -278,11 +285,11 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={handleStartPause}
-          className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] transition-colors min-h-[44px] min-w-[148px] whitespace-nowrap"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] transition-colors min-h-[46px] sm:min-w-[148px] whitespace-nowrap"
         >
           {phase === 'running' || phase === 'prep' ? (
             <>
@@ -301,7 +308,7 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
           <button
             type="button"
             onClick={handleFinishNow}
-            className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#38BDF8] text-sm font-semibold hover:bg-[#38BDF8]/25 transition-colors min-h-[44px] whitespace-nowrap"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-[#38BDF8]/60 bg-[#38BDF8]/15 text-[#38BDF8] text-sm font-semibold hover:bg-[#38BDF8]/25 transition-colors min-h-[44px] whitespace-nowrap"
           >
             Marcar tiempo final
           </button>
@@ -310,7 +317,7 @@ export function BoxTimer({ initialFormat, initialDurationMin, onCaptureTime }: B
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-[#1E2E47] bg-[#0C1320] text-[#8FA6C4] hover:text-[#F1F5F9] text-sm font-medium transition-colors min-h-[44px] whitespace-nowrap"
+          className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-[#1E2E47] bg-[#0C1320] text-[#8FA6C4] hover:text-[#F1F5F9] text-sm font-medium transition-colors min-h-[44px] whitespace-nowrap"
         >
           <RotateCcw className="w-4 h-4" />
           Reiniciar

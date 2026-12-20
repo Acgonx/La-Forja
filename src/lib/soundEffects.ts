@@ -14,6 +14,14 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+export function unlockAudio(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') {
+    void ctx.resume();
+  }
+}
+
 export function playBeep(freq = 880, durationMs = 120, gainLevel = 0.14): void {
   const ctx = getAudioContext();
   if (!ctx) return;

@@ -13,8 +13,8 @@ export function AuthScreen({ onSignIn, loading, error }: AuthScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#060A12] text-[#F1F5F9] flex flex-col">
-      <header className="w-full max-w-[1280px] mx-auto px-6 py-5 flex items-center justify-between gap-8 border-b border-[#1E2E47]/80">
+    <div className="min-h-[100dvh] bg-[#060A12] text-[#F1F5F9] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+      <header className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-4 sm:gap-8 border-b border-[#1E2E47]/80">
         <span className="font-display text-2xl font-bold tracking-tight text-[#F1F5F9] whitespace-nowrap shrink-0">
           V-<span className="text-[#38BDF8]">FORGE</span>
         </span>
@@ -28,19 +28,19 @@ export function AuthScreen({ onSignIn, loading, error }: AuthScreenProps) {
           type="button"
           onClick={onSignIn}
           disabled={loading}
-          className="px-4 py-2 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+          className="px-4 py-2 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 min-h-[42px]"
         >
           {loading ? 'Conectando...' : 'Entrar con Google'}
         </button>
       </header>
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-6 py-10 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-        <div className="lg:col-span-6 flex flex-col justify-center space-y-8">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 py-8 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+        <div className="lg:col-span-6 flex flex-col justify-center space-y-7 sm:space-y-8">
           <div className="space-y-4">
             <p className="text-xs font-medium text-[#38BDF8]">
               Entrenamiento híbrido de box · Nivel intermedio · 50–60 min
             </p>
-            <h1 className="font-display text-5xl sm:text-6xl font-bold tracking-tight leading-[1.02] text-[#F1F5F9]">
+            <h1 className="font-display text-4xl sm:text-6xl font-bold tracking-tight leading-[1.04] text-[#F1F5F9]">
               Fuerza progresiva y entrenamiento funcional sin sobreentrenar
             </h1>
             <p className="text-base text-[#8FA6C4] leading-relaxed max-w-xl">

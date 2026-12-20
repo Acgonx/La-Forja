@@ -650,6 +650,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Peso (kg) *</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={30}
                 max={250}
@@ -665,6 +666,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Cintura (cm)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={40}
                 max={200}
@@ -679,6 +681,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Hombros (cm)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={60}
                 max={220}
@@ -693,6 +696,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Pecho (cm)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={50}
                 max={200}
@@ -707,6 +711,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Cuello (cm · US Navy)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={20}
                 max={70}
@@ -721,6 +726,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Brazo (cm)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={15}
                 max={75}
@@ -735,6 +741,7 @@ export function ProgressView({
               <label className="block text-xs text-[#8FA6C4]">Muslo (cm)</label>
               <input
                 type="number"
+                inputMode="decimal"
                 step="0.1"
                 min={30}
                 max={110}
@@ -891,11 +898,12 @@ export function ProgressView({
                 <span>Altura (cm)</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={100}
                   max={250}
                   value={heightCm}
                   onChange={(e) => setHeightCm(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-[#060A12] border border-[#1E2E47] font-mono-tabular text-sm text-[#F1F5F9]"
+                  className="w-full min-h-[44px] px-3 rounded-lg bg-[#060A12] border border-[#1E2E47] font-mono-tabular text-sm text-[#F1F5F9]"
                 />
               </label>
               <label className="space-y-1 text-xs text-[#8FA6C4]">
@@ -903,7 +911,7 @@ export function ProgressView({
                 <select
                   value={sex}
                   onChange={(e) => setSex(e.target.value as 'male' | 'female')}
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-[#060A12] border border-[#1E2E47] text-sm text-[#F1F5F9]"
+                  className="w-full min-h-[44px] px-3 rounded-lg bg-[#060A12] border border-[#1E2E47] text-sm text-[#F1F5F9]"
                 >
                   <option value="male">Hombre (cintura + cuello)</option>
                   <option value="female">Mujer (sin estimación Navy)</option>
@@ -913,11 +921,12 @@ export function ProgressView({
                 <span>Meta sesiones/semana</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={7}
                   value={weeklyTarget}
                   onChange={(e) => setWeeklyTarget(e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-[#060A12] border border-[#1E2E47] font-mono-tabular text-sm text-[#F1F5F9]"
+                  className="w-full min-h-[44px] px-3 rounded-lg bg-[#060A12] border border-[#1E2E47] font-mono-tabular text-sm text-[#F1F5F9]"
                 />
               </label>
             </div>

@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   Activity,
   AlertCircle,
@@ -33,7 +40,10 @@ import {
   deleteWorkoutSession,
   ensureUserProfile,
   fetchAllUserData,
+  saveActiveDraftToCloud,
   saveCompletedSession,
+  saveHomeEquipmentToCloud,
+  subscribeToUserProfileSync,
   updateUserProfile,
   type NewBodyMetricInput,
 } from './lib/firestoreService';
@@ -150,6 +160,13 @@ function MainApp() {
   const [savingMetric, setSavingMetric] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const draftSyncTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<{ uid: string; draft: ActiveWorkoutDraft | null } | null>(null);
+  const gearSyncTimerRef = useRef<number | null>(null);
+  const lastDraftTsRef = useRef<number>(0);
+  const lastSyncedDraftSigRef = useRef<string>('');
+  const cloudHydratedRef = useRef<boolean>(false);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
@@ -157,7 +174,84 @@ function MainApp() {
     }, 3800);
   }, []);
 
+  const flushPendingDraftSync = useCallback(() => {
+    if (draftSyncTimerRef.current !== null) {
+      window.clearTimeout(draftSyncTimerRef.current);
+      draftSyncTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    if (!pending) return;
+    pendingDraftRef.current = null;
+    void saveActiveDraftToCloud(pending.uid, pending.draft).catch((err) => {
+      console.warn('No se pudo sincronizar el borrador en Firestore:', err);
+    });
+  }, []);
+
+  const updateActiveDraft = useCallback(
+    (next: ActiveWorkoutDraft | null, immediate = false) => {
+      const now = Date.now();
+      const stamped: ActiveWorkoutDraft | null = next ? { ...next, updatedAtMs: now } : null;
+      lastDraftTsRef.current = now;
+      lastSyncedDraftSigRef.current = stamped ? JSON.stringify(stamped) : 'null';
+      setActiveDraft(stamped);
+
+      if (!user) return;
+
+      try {
+        const key = getDraftStorageKey(user.uid);
+        if (stamped) {
+          window.localStorage.setItem(key, JSON.stringify(stamped));
+        } else {
+          window.localStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+
+      if (draftSyncTimerRef.current !== null) {
+        window.clearTimeout(draftSyncTimerRef.current);
+        draftSyncTimerRef.current = null;
+      }
+
+      if (immediate) {
+        pendingDraftRef.current = null;
+        void saveActiveDraftToCloud(user.uid, stamped).catch((err) => {
+          console.warn('Error al guardar sesión activa en la nube:', err);
+        });
+      } else {
+        pendingDraftRef.current = { uid: user.uid, draft: stamped };
+        draftSyncTimerRef.current = window.setTimeout(() => {
+          flushPendingDraftSync();
+        }, 900);
+      }
+    },
+    [user, flushPendingDraftSync],
+  );
+
+  // Flush unsaved edits immediately when switching apps or closing Safari on iPhone
   useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingDraftSync();
+      }
+    };
+    const handlePageHide = () => {
+      flushPendingDraftSync();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [flushPendingDraftSync]);
+
+  useEffect(() => {
+    void getRedirectResult(auth).catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : 'No se pudo completar el acceso con Google.';
+      setAuthError(msg);
+    });
+
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
@@ -168,6 +262,7 @@ function MainApp() {
   const loadUserData = useCallback(async (firebaseUser: User) => {
     setDataLoading(true);
     setDataError(null);
+    cloudHydratedRef.current = false;
     try {
       const prof = await ensureUserProfile(firebaseUser.uid, firebaseUser.displayName || 'Atleta');
       const all = await fetchAllUserData(firebaseUser.uid);
@@ -175,8 +270,70 @@ function MainApp() {
       setSessions(all.sessions);
       setMetrics(all.metrics);
       setRecords(all.records);
-      setActiveDraft((curr) => curr ?? readStoredDraft(firebaseUser.uid));
-      setHomeEquipment(readStoredHomeGear(firebaseUser.uid));
+
+      // Reconcile cloud activeDraft vs localStorage draft by timestamp
+      const cloudDraft =
+        prof.activeDraft &&
+        typeof prof.activeDraft.title === 'string' &&
+        Array.isArray(prof.activeDraft.strengthExercises) &&
+        prof.activeDraft.metcon
+          ? prof.activeDraft
+          : null;
+      const localDraft = readStoredDraft(firebaseUser.uid);
+
+      let chosenDraft: ActiveWorkoutDraft | null = null;
+      if (cloudDraft && localDraft) {
+        const cloudTs = cloudDraft.updatedAtMs || cloudDraft.startedAtMs || 0;
+        const localTs = localDraft.updatedAtMs || localDraft.startedAtMs || 0;
+        chosenDraft = localTs > cloudTs ? localDraft : cloudDraft;
+        if (localTs > cloudTs) {
+          void saveActiveDraftToCloud(firebaseUser.uid, localDraft).catch(() => {});
+        }
+      } else if (cloudDraft) {
+        chosenDraft = cloudDraft;
+      } else if (localDraft) {
+        chosenDraft = localDraft;
+        void saveActiveDraftToCloud(firebaseUser.uid, localDraft).catch(() => {});
+      }
+
+      lastDraftTsRef.current = chosenDraft
+        ? chosenDraft.updatedAtMs || chosenDraft.startedAtMs || Date.now()
+        : 0;
+      lastSyncedDraftSigRef.current = chosenDraft ? JSON.stringify(chosenDraft) : 'null';
+      setActiveDraft(chosenDraft);
+
+      // Sync chosen draft into localStorage
+      try {
+        const key = getDraftStorageKey(firebaseUser.uid);
+        if (chosenDraft) {
+          window.localStorage.setItem(key, JSON.stringify(chosenDraft));
+        } else {
+          window.localStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+
+      // Reconcile homeEquipment from Firestore or localStorage
+      const localGear = readStoredHomeGear(firebaseUser.uid);
+      const chosenGear =
+        prof.homeEquipment && Array.isArray(prof.homeEquipment.items)
+          ? {
+              items: prof.homeEquipment.items.slice(0, 12),
+              notes: prof.homeEquipment.notes || '',
+            }
+          : localGear;
+      setHomeEquipment(chosenGear);
+      try {
+        window.localStorage.setItem(
+          getHomeGearStorageKey(firebaseUser.uid),
+          JSON.stringify(chosenGear),
+        );
+      } catch {
+        // Ignore
+      }
+
+      cloudHydratedRef.current = true;
     } catch (err: unknown) {
       setDataError(
         extractReadableError(
@@ -191,6 +348,12 @@ function MainApp() {
 
   useEffect(() => {
     if (!authReady || !user) {
+      if (draftSyncTimerRef.current !== null) {
+        window.clearTimeout(draftSyncTimerRef.current);
+        draftSyncTimerRef.current = null;
+      }
+      pendingDraftRef.current = null;
+      cloudHydratedRef.current = false;
       setProfile(null);
       setSessions([]);
       setMetrics([]);
@@ -204,19 +367,71 @@ function MainApp() {
     void loadUserData(user);
   }, [authReady, user, loadUserData]);
 
+  // Real-time cross-device sync for active workout draft & home equipment
   useEffect(() => {
-    if (!user) return;
-    try {
-      const key = getDraftStorageKey(user.uid);
-      if (activeDraft) {
-        window.localStorage.setItem(key, JSON.stringify(activeDraft));
-      } else {
-        window.localStorage.removeItem(key);
+    if (!user || !profile) return;
+    const unsub = subscribeToUserProfileSync(user.uid, (syncData) => {
+      if (!cloudHydratedRef.current) return;
+
+      // Sync home equipment if updated on another device
+      if (syncData.homeEquipment && Array.isArray(syncData.homeEquipment.items)) {
+        const nextGear: HomeEquipmentConfig = {
+          items: syncData.homeEquipment.items.slice(0, 12),
+          notes: syncData.homeEquipment.notes || '',
+        };
+        setHomeEquipment((curr) =>
+          JSON.stringify(curr) === JSON.stringify(nextGear) ? curr : nextGear,
+        );
+        try {
+          window.localStorage.setItem(
+            getHomeGearStorageKey(user.uid),
+            JSON.stringify(nextGear),
+          );
+        } catch {
+          // Ignore
+        }
       }
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [user, activeDraft]);
+
+      // Skip incoming draft snapshot while a local debounced write is still pending
+      if (pendingDraftRef.current) return;
+
+      const incoming =
+        syncData.activeDraft &&
+        typeof syncData.activeDraft.title === 'string' &&
+        Array.isArray(syncData.activeDraft.strengthExercises) &&
+        syncData.activeDraft.metcon
+          ? syncData.activeDraft
+          : null;
+
+      const incomingSig = incoming ? JSON.stringify(incoming) : 'null';
+      if (incomingSig === lastSyncedDraftSigRef.current) return;
+
+      if (incoming) {
+        const incomingTs = incoming.updatedAtMs || incoming.startedAtMs || 0;
+        if (incomingTs >= lastDraftTsRef.current) {
+          lastDraftTsRef.current = incomingTs;
+          lastSyncedDraftSigRef.current = incomingSig;
+          setActiveDraft(incoming);
+          try {
+            window.localStorage.setItem(getDraftStorageKey(user.uid), incomingSig);
+          } catch {
+            // Ignore
+          }
+        }
+      } else {
+        // Cloud draft was explicitly cleared (finished or discarded on another device)
+        lastSyncedDraftSigRef.current = 'null';
+        setActiveDraft(null);
+        try {
+          window.localStorage.removeItem(getDraftStorageKey(user.uid));
+        } catch {
+          // Ignore
+        }
+      }
+    });
+
+    return unsub;
+  }, [user, profile]);
 
   const handleUpdateHomeEquipment = useCallback(
     (next: HomeEquipmentConfig) => {
@@ -227,6 +442,14 @@ function MainApp() {
       } catch {
         // Ignore storage quota errors
       }
+      if (gearSyncTimerRef.current !== null) {
+        window.clearTimeout(gearSyncTimerRef.current);
+      }
+      gearSyncTimerRef.current = window.setTimeout(() => {
+        void saveHomeEquipmentToCloud(user.uid, next).catch((err) => {
+          console.warn('No se pudo sincronizar el material de casa:', err);
+        });
+      }, 600);
     },
     [user],
   );
@@ -252,17 +475,45 @@ function MainApp() {
   const handleSignIn = async () => {
     setAuthLoading(true);
     setAuthError(null);
+    const isStandaloneIos =
+      typeof window !== 'undefined' &&
+      'standalone' in window.navigator &&
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+
     try {
+      if (isStandaloneIos) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'No se pudo completar el acceso con Google.';
-      setAuthError(msg);
+      const code = (err as { code?: string })?.code || '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr: unknown) {
+          setAuthError(
+            redirectErr instanceof Error
+              ? redirectErr.message
+              : 'No se pudo completar el acceso con Google.',
+          );
+        }
+      } else {
+        const msg =
+          err instanceof Error ? err.message : 'No se pudo completar el acceso con Google.';
+        setAuthError(msg);
+      }
     } finally {
       setAuthLoading(false);
     }
   };
 
   const handleSignOut = async () => {
+    flushPendingDraftSync();
     try {
       await signOut(auth);
     } catch (err: unknown) {
@@ -275,7 +526,7 @@ function MainApp() {
     setModifyError(null);
     setSaveError(null);
     const draft = buildDraftFromTemplate(dayType, recordsMap);
-    setActiveDraft(draft);
+    updateActiveDraft(draft, true);
     setActiveTab('workout');
   };
 
@@ -438,9 +689,9 @@ function MainApp() {
         notes: initialNotes,
       };
 
-      setActiveDraft(draft);
+      updateActiveDraft(draft, true);
       setActiveTab('workout');
-      showToast('Sesión adaptada generada con tu sueño, energía y recuperación.');
+      showToast('Sesión guardada en la nube. Puedes seguirla desde tu móvil o PC.');
     } catch (err: unknown) {
       setAiError(err instanceof Error ? err.message : 'No se pudo conectar con el generador IA.');
     } finally {
@@ -593,30 +844,33 @@ function MainApp() {
         gen.metcon.title === activeDraft.metcon.title &&
         gen.metcon.durationMin === activeDraft.metcon.durationMin;
 
-      setActiveDraft({
-        ...activeDraft,
-        dayType: gen.dayType,
-        title: gen.title,
-        source: 'ai',
-        estimatedDurationMin: gen.estimatedDurationMin,
-        primaryMuscles: gen.primaryMuscles,
-        secondaryMuscles: gen.secondaryMuscles,
-        warmupSummary: gen.warmupSummary,
-        coachRationale: gen.coachRationale,
-        strengthExercises: mergedExercises,
-        metcon: {
-          format: gen.metcon.format,
-          title: gen.metcon.title,
-          durationMin: gen.metcon.durationMin,
-          description: gen.metcon.description,
-          movements: gen.metcon.movements,
-          resultScore: sameMetcon ? activeDraft.metcon.resultScore : '',
-          completed: sameMetcon ? activeDraft.metcon.completed : false,
+      updateActiveDraft(
+        {
+          ...activeDraft,
+          dayType: gen.dayType,
+          title: gen.title,
+          source: 'ai',
+          estimatedDurationMin: gen.estimatedDurationMin,
+          primaryMuscles: gen.primaryMuscles,
+          secondaryMuscles: gen.secondaryMuscles,
+          warmupSummary: gen.warmupSummary,
+          coachRationale: gen.coachRationale,
+          strengthExercises: mergedExercises,
+          metcon: {
+            format: gen.metcon.format,
+            title: gen.metcon.title,
+            durationMin: gen.metcon.durationMin,
+            description: gen.metcon.description,
+            movements: gen.metcon.movements,
+            resultScore: sameMetcon ? activeDraft.metcon.resultScore : '',
+            completed: sameMetcon ? activeDraft.metcon.completed : false,
+          },
+          coreFinisher: gen.coreFinisher,
         },
-        coreFinisher: gen.coreFinisher,
-      });
+        true,
+      );
 
-      showToast('Entrenamiento actualizado según tu instrucción.');
+      showToast('Entrenamiento actualizado y sincronizado en la nube.');
     } catch (err: unknown) {
       setModifyError(
         err instanceof Error
@@ -667,7 +921,18 @@ function MainApp() {
         }
         return Array.from(nextMap.values()).sort((a, b) => b.bestEstimated1RM - a.bestEstimated1RM);
       });
+      if (draftSyncTimerRef.current !== null) {
+        window.clearTimeout(draftSyncTimerRef.current);
+        draftSyncTimerRef.current = null;
+      }
+      pendingDraftRef.current = null;
+      lastSyncedDraftSigRef.current = 'null';
       setActiveDraft(null);
+      try {
+        window.localStorage.removeItem(getDraftStorageKey(user.uid));
+      } catch {
+        // Ignore
+      }
       setModifyError(null);
       setActiveTab('today');
       showToast('Sesión guardada. Recuperación muscular y marcas actualizadas.');
@@ -738,7 +1003,7 @@ function MainApp() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#060A12] flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-[#060A12] flex items-center justify-center">
         <Loader2 className="w-6 h-6 text-[#38BDF8] animate-spin" />
       </div>
     );
@@ -765,7 +1030,7 @@ function MainApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[#060A12] text-[#F1F5F9] flex">
+    <div className="min-h-[100dvh] bg-[#060A12] text-[#F1F5F9] flex">
       {/* Desktop Sidebar (256px) */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 border-r border-[#1E2E47] bg-[#060A12] sticky top-0 h-screen">
         <div className="px-6 h-16 flex items-center border-b border-[#1E2E47]">
@@ -823,50 +1088,52 @@ function MainApp() {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Contextual Top Bar */}
-        <header className="sticky top-0 z-30 h-14 lg:h-16 bg-[#060A12]/95 backdrop-blur-md border-b border-[#1E2E47] px-4 sm:px-8 flex items-center justify-between gap-6">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="lg:hidden font-display text-xl font-bold text-[#F1F5F9] whitespace-nowrap shrink-0">
-              V-<span className="text-[#38BDF8]">FORGE</span>
-            </span>
-            <span className="lg:hidden text-[#1E2E47]">/</span>
-            <h1 className="text-sm sm:text-base font-semibold text-[#F1F5F9] truncate">
-              {pageTitleMap[activeTab]}
-            </h1>
-          </div>
+        {/* Contextual Top Bar (iPhone safe-area aware) */}
+        <header className="sticky top-0 z-30 bg-[#060A12]/95 backdrop-blur-md border-b border-[#1E2E47] pt-[env(safe-area-inset-top)]">
+          <div className="h-14 lg:h-16 px-4 sm:px-8 flex items-center justify-between gap-3 sm:gap-6">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <span className="lg:hidden font-display text-xl font-bold text-[#F1F5F9] whitespace-nowrap shrink-0">
+                V-<span className="text-[#38BDF8]">FORGE</span>
+              </span>
+              <span className="lg:hidden text-[#1E2E47]">/</span>
+              <h1 className="text-sm sm:text-base font-semibold text-[#F1F5F9] truncate">
+                {pageTitleMap[activeTab]}
+              </h1>
+            </div>
 
-          <div className="hidden md:flex items-center gap-4 text-xs font-mono-tabular text-[#8FA6C4] whitespace-nowrap shrink-0">
-            <span>
-              Semana {consistency.sessionsThisWeek}/{consistency.weeklyTarget}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>Racha {consistency.currentWeekStreak} sem</span>
-          </div>
+            <div className="hidden md:flex items-center gap-4 text-xs font-mono-tabular text-[#8FA6C4] whitespace-nowrap shrink-0">
+              <span>
+                Semana {consistency.sessionsThisWeek}/{consistency.weeklyTarget}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Racha {consistency.currentWeekStreak} sem</span>
+            </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {activeTab !== 'workout' && activeDraft ? (
-              <button
-                type="button"
-                onClick={() => setActiveTab('workout')}
-                className="px-3.5 py-2 rounded-lg bg-[#38BDF8] text-[#03111F] text-xs font-bold hover:bg-[#7DD3FC] transition-colors whitespace-nowrap min-h-[38px]"
-              >
-                Volver a la sesión
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#1E2E47] text-[#8FA6C4] hover:text-[#F1F5F9]"
-                aria-label="Cerrar sesión"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {activeTab !== 'workout' && activeDraft ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('workout')}
+                  className="px-3 sm:px-3.5 py-2 rounded-lg bg-[#38BDF8] text-[#03111F] text-xs font-bold hover:bg-[#7DD3FC] transition-colors whitespace-nowrap min-h-[38px]"
+                >
+                  Volver a sesión
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#1E2E47] text-[#8FA6C4] hover:text-[#F1F5F9]"
+                  aria-label="Cerrar sesión"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         </header>
 
         {/* Main Viewport Content */}
-        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-8 py-6 lg:py-8 pb-24 lg:pb-12">
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-3.5 sm:px-8 py-5 lg:py-8 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12">
           {dataError ? (
             <div className="max-w-lg mx-auto my-12 bg-[#0C1320] border border-[#38BDF8]/50 rounded-xl p-6 space-y-4">
               <div className="flex items-center gap-2.5 text-[#38BDF8]">
@@ -921,12 +1188,12 @@ function MainApp() {
                     saveError={saveError}
                     modifyingAI={modifyingAI}
                     modifyError={modifyError}
-                    onChangeDraft={setActiveDraft}
+                    onChangeDraft={(next) => updateActiveDraft(next, false)}
                     onModifyWithAI={handleModifyWithAI}
                     onRequestAlternatives={handleRequestAlternatives}
                     onSaveSession={handleSaveSession}
                     onDiscardDraft={() => {
-                      setActiveDraft(null);
+                      updateActiveDraft(null, true);
                       setModifyError(null);
                       setSaveError(null);
                       setActiveTab('today');
@@ -989,32 +1256,40 @@ function MainApp() {
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-[#060A12]/95 backdrop-blur-md border-t border-[#1E2E47] grid grid-cols-5 items-center">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveTab(item.id)}
-              className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                active ? 'text-[#38BDF8]' : 'text-[#8FA6C4]'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-[10px] font-medium whitespace-nowrap">{item.label}</span>
-            </button>
-          );
-        })}
+      {/* Mobile Bottom Tab Bar (iPhone Home Indicator safe-area aware) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#060A12]/95 backdrop-blur-md border-t border-[#1E2E47] pb-[env(safe-area-inset-bottom)]">
+        <div className="h-14 grid grid-cols-5 items-center">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`relative h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                  active ? 'text-[#38BDF8]' : 'text-[#8FA6C4]'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="text-[10px] font-medium whitespace-nowrap">{item.label}</span>
+                {item.id === 'workout' && activeDraft && !active && (
+                  <span
+                    className="absolute top-2 right-[calc(50%-14px)] w-1.5 h-1.5 rounded-full bg-[#38BDF8]"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Feedback Toast */}
       {toast && (
         <div
           role="status"
-          className="fixed bottom-16 lg:bottom-6 right-4 sm:right-6 z-50 bg-[#0C1320] border border-[#38BDF8]/70 text-[#F1F5F9] text-xs font-medium px-4 py-3 rounded-lg shadow-xl max-w-sm"
+          className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#0C1320] border border-[#38BDF8]/70 text-[#F1F5F9] text-xs font-medium px-4 py-3 rounded-lg shadow-xl sm:max-w-sm"
         >
           {toast}
         </div>

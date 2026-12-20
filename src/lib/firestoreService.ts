@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -17,6 +18,7 @@ import type {
   ActiveWorkoutDraft,
   BodyMetric,
   ExerciseRecord,
+  HomeEquipmentConfig,
   UserProfile,
   WorkoutSession,
 } from '../types';
@@ -114,6 +116,112 @@ export async function updateUserProfile(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
   }
+}
+
+export function sanitizeDraftForFirestore(draft: ActiveWorkoutDraft): ActiveWorkoutDraft {
+  return {
+    dayType: draft.dayType,
+    title: String(draft.title || 'Sesión Híbrida').slice(0, 120),
+    source: draft.source === 'ai' ? 'ai' : 'template',
+    estimatedDurationMin: Math.min(180, Math.max(15, Math.round(Number(draft.estimatedDurationMin) || 55))),
+    primaryMuscles: Array.isArray(draft.primaryMuscles) && draft.primaryMuscles.length > 0
+      ? draft.primaryMuscles.slice(0, 6)
+      : ['back_lats'],
+    secondaryMuscles: Array.isArray(draft.secondaryMuscles) ? draft.secondaryMuscles.slice(0, 6) : [],
+    warmupSummary: String(draft.warmupSummary || '').slice(0, 400),
+    coachRationale: String(draft.coachRationale || '').slice(0, 600),
+    strengthExercises: (draft.strengthExercises || []).slice(0, 10).map((ex, exIdx) => ({
+      exerciseKey: sanitizeExerciseKey(ex.exerciseKey || `ex_${exIdx + 1}`),
+      name: String(ex.name || `Ejercicio ${exIdx + 1}`).slice(0, 100),
+      muscleGroup: ex.muscleGroup || 'back_lats',
+      targetSets: Math.min(10, Math.max(1, Math.round(Number(ex.targetSets) || 4))),
+      targetReps: String(ex.targetReps || '8-10').slice(0, 24),
+      suggestedWeightKg: Math.min(600, Math.max(0, Number(ex.suggestedWeightKg) || 0)),
+      restSec: Math.min(300, Math.max(15, Math.round(Number(ex.restSec) || 90))),
+      cue: String(ex.cue || '').slice(0, 200),
+      sets: (ex.sets || []).slice(0, 10).map((s, sIdx) => ({
+        setNumber: sIdx + 1,
+        weightKg: Math.min(600, Math.max(0, Number(s.weightKg) || 0)),
+        reps: Math.min(200, Math.max(0, Math.round(Number(s.reps) || 0))),
+        rpe: Math.min(10, Math.max(1, Number(s.rpe) || 8)),
+        completed: Boolean(s.completed),
+        isWarmup: Boolean(s.isWarmup),
+      })),
+    })),
+    metcon: {
+      format: draft.metcon?.format || 'EMOM',
+      title: String(draft.metcon?.title || 'Bloque Funcional').slice(0, 120),
+      durationMin: Math.min(60, Math.max(1, Math.round(Number(draft.metcon?.durationMin) || 16))),
+      description: String(draft.metcon?.description || '').slice(0, 500),
+      movements: Array.isArray(draft.metcon?.movements)
+        ? draft.metcon.movements.slice(0, 10).map((m) => String(m).slice(0, 160))
+        : [],
+      resultScore: String(draft.metcon?.resultScore || '').slice(0, 120),
+      completed: Boolean(draft.metcon?.completed),
+    },
+    coreFinisher: String(draft.coreFinisher || '').slice(0, 400),
+    startedAtMs: Number(draft.startedAtMs) || Date.now(),
+    updatedAtMs: Number(draft.updatedAtMs) || Date.now(),
+    rpe: Math.min(10, Math.max(1, Number(draft.rpe) || 8)),
+    notes: String(draft.notes || '').slice(0, 600),
+  };
+}
+
+export async function saveActiveDraftToCloud(
+  uid: string,
+  draft: ActiveWorkoutDraft | null,
+): Promise<void> {
+  const ref = doc(db, 'users', uid);
+  await setDoc(
+    ref,
+    {
+      activeDraft: draft ? sanitizeDraftForFirestore(draft) : null,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+}
+
+export async function saveHomeEquipmentToCloud(
+  uid: string,
+  gear: HomeEquipmentConfig,
+): Promise<void> {
+  const ref = doc(db, 'users', uid);
+  await setDoc(
+    ref,
+    {
+      homeEquipment: {
+        items: (gear.items || []).slice(0, 12).map((x) => String(x).slice(0, 60)),
+        notes: String(gear.notes || '').slice(0, 220),
+      },
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+}
+
+export function subscribeToUserProfileSync(
+  uid: string,
+  onSync: (data: {
+    activeDraft?: ActiveWorkoutDraft | null;
+    homeEquipment?: HomeEquipmentConfig;
+  }) => void,
+): () => void {
+  const ref = doc(db, 'users', uid);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) return;
+      const raw = snap.data() as Partial<UserProfile>;
+      onSync({
+        activeDraft: raw.activeDraft ?? null,
+        homeEquipment: raw.homeEquipment,
+      });
+    },
+    (err) => {
+      console.warn('Profile sync snapshot warning:', err.message);
+    },
+  );
 }
 
 export async function fetchAllUserData(uid: string): Promise<{
@@ -246,6 +354,14 @@ export async function saveCompletedSession(
   const batch = writeBatch(db);
   const sessionRef = doc(db, 'users', uid, 'sessions', sessionId);
   batch.set(sessionRef, sessionDocPayload);
+  batch.set(
+    doc(db, 'users', uid),
+    {
+      activeDraft: null,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
 
   const updatedRecords: ExerciseRecord[] = [];
   const seenKeys = new Set<string>();

@@ -38,6 +38,8 @@ export interface UserProfile {
   experienceLevel: 'beginner' | 'intermediate' | 'advanced';
   equipment: string;
   goalSummary: string;
+  activeDraft?: ActiveWorkoutDraft | null;
+  homeEquipment?: HomeEquipmentConfig;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -130,6 +132,7 @@ export interface ActiveWorkoutDraft {
   metcon: MetconBlock;
   coreFinisher: string;
   startedAtMs: number;
+  updatedAtMs?: number;
   rpe: number;
   notes: string;
 }

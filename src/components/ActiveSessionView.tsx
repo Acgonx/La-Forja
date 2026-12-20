@@ -25,7 +25,7 @@ import type {
 } from '../types';
 import { ALL_MUSCLES, EXERCISE_LIBRARY, MUSCLE_META } from '../lib/trainingEngine';
 import { BoxTimer } from './BoxTimer';
-import { playFinishCue } from '../lib/soundEffects';
+import { playFinishCue, unlockAudio } from '../lib/soundEffects';
 
 interface ActiveSessionViewProps {
   draft: ActiveWorkoutDraft;
@@ -92,6 +92,7 @@ function NumericCell({
   return (
     <input
       type="number"
+      inputMode={integer ? 'numeric' : 'decimal'}
       step={step}
       min={min}
       max={max}
@@ -422,9 +423,9 @@ export function ActiveSessionView({
       : EXERCISE_LIBRARY.filter((item) => item.muscleGroup === addMuscleFilter);
 
   return (
-    <div className="space-y-8 pb-24">
+    <div className="space-y-6 sm:space-y-8 pb-8 sm:pb-16">
       {/* Header Summary + Inline AI Modifier */}
-      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-6 space-y-5">
+      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-xs text-[#38BDF8] font-medium">
@@ -535,7 +536,7 @@ export function ActiveSessionView({
                 type="button"
                 disabled={modifyingAI}
                 onClick={() => setAiInstruction(preset)}
-                className="px-3 py-1.5 rounded-md bg-[#060A12] border border-[#1E2E47] text-xs text-[#8FA6C4] hover:text-[#F1F5F9] hover:border-[#38BDF8]/60 transition-colors min-h-[34px] whitespace-nowrap"
+                className="px-3 py-1.5 rounded-md bg-[#060A12] border border-[#1E2E47] text-xs text-left text-[#8FA6C4] hover:text-[#F1F5F9] hover:border-[#38BDF8]/60 transition-colors min-h-[36px]"
               >
                 {preset}
               </button>
@@ -587,8 +588,11 @@ export function ActiveSessionView({
                 <button
                   key={sec}
                   type="button"
-                  onClick={() => setRestSecondsLeft(sec)}
-                  className="px-2.5 py-1 rounded bg-[#060A12] border border-[#1E2E47] text-[#F1F5F9] hover:border-[#38BDF8] transition-colors"
+                  onClick={() => {
+                    unlockAudio();
+                    setRestSecondsLeft(sec);
+                  }}
+                  className="px-2.5 py-1.5 rounded bg-[#060A12] border border-[#1E2E47] text-[#F1F5F9] hover:border-[#38BDF8] transition-colors min-h-[36px]"
                 >
                   {sec}s
                 </button>
@@ -599,7 +603,7 @@ export function ActiveSessionView({
       </section>
 
       {/* Block 01: Warmup */}
-      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-6 space-y-2">
+      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-2">
         <h3 className="font-display text-2xl font-bold text-[#F1F5F9]">
           01. Calentamiento y activación
         </h3>
@@ -761,7 +765,7 @@ export function ActiveSessionView({
             return (
               <div
                 key={`${ex.exerciseKey}_${exIdx}`}
-                className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-5 space-y-4"
+                className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
@@ -993,8 +997,108 @@ export function ActiveSessionView({
                   </div>
                 )}
 
-                {/* Sets grid */}
-                <div className="overflow-x-auto">
+                {/* Mobile Sets Cards (<640px, zero horizontal scroll for iPhone) */}
+                <div className="sm:hidden space-y-2.5">
+                  {ex.sets.map((s, setIdx) => (
+                    <div
+                      key={s.setNumber}
+                      className={`rounded-lg border p-3 space-y-2.5 transition-colors ${
+                        s.isWarmup
+                          ? 'bg-[#060A12]/70 border-[#1E2E47]'
+                          : s.completed
+                          ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/60'
+                          : 'bg-[#060A12] border-[#1E2E47]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-tabular text-xs font-semibold text-[#8FA6C4] w-7">
+                            {s.isWarmup ? 'C' : `#${s.setNumber}`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSetField(exIdx, setIdx, 'isWarmup', !s.isWarmup)
+                            }
+                            className={`min-h-[38px] px-3 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
+                              s.isWarmup
+                                ? 'bg-[#131E31] border-[#1E2E47] text-[#8FA6C4]'
+                                : 'bg-[#0C1320] border-[#38BDF8]/50 text-[#38BDF8]'
+                            }`}
+                          >
+                            {s.isWarmup ? 'Calent.' : 'Efectiva'}
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            unlockAudio();
+                            const nextDone = !s.completed;
+                            updateSetField(exIdx, setIdx, 'completed', nextDone);
+                            if (nextDone && !s.isWarmup) {
+                              setRestSecondsLeft(ex.restSec || 90);
+                            }
+                          }}
+                          aria-label={`Marcar serie ${s.setNumber} completada`}
+                          className={`min-h-[44px] px-3.5 inline-flex items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                            s.completed
+                              ? 'bg-[#38BDF8] border-[#38BDF8] text-[#03111F]'
+                              : 'bg-[#0C1320] border-[#1E2E47] text-[#8FA6C4]'
+                          }`}
+                        >
+                          <Check className="w-4 h-4 stroke-[2.5]" />
+                          <span>{s.completed ? 'Hecha' : 'Marcar'}</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="space-y-1">
+                          <span className="block text-[11px] text-[#8FA6C4]">Peso (kg)</span>
+                          <NumericCell
+                            value={s.weightKg}
+                            min={0}
+                            max={600}
+                            step="0.5"
+                            fallback={0}
+                            widthClass="w-full text-center"
+                            ariaLabel={`Peso serie ${s.setNumber} de ${ex.name}`}
+                            onCommit={(val) => updateSetField(exIdx, setIdx, 'weightKg', val)}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <span className="block text-[11px] text-[#8FA6C4]">Reps</span>
+                          <NumericCell
+                            value={s.reps}
+                            min={0}
+                            max={200}
+                            integer
+                            fallback={0}
+                            widthClass="w-full text-center"
+                            ariaLabel={`Repeticiones serie ${s.setNumber} de ${ex.name}`}
+                            onCommit={(val) => updateSetField(exIdx, setIdx, 'reps', val)}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <span className="block text-[11px] text-[#8FA6C4]">RPE</span>
+                          <NumericCell
+                            value={s.rpe}
+                            min={1}
+                            max={10}
+                            step="0.5"
+                            fallback={8}
+                            widthClass="w-full text-center"
+                            ariaLabel={`RPE serie ${s.setNumber} de ${ex.name}`}
+                            onCommit={(val) => updateSetField(exIdx, setIdx, 'rpe', val)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop / Tablet Sets Table (>=640px) */}
+                <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-[#1E2E47] text-[11px] text-[#8FA6C4] font-medium">
@@ -1077,6 +1181,7 @@ export function ActiveSessionView({
                             <button
                               type="button"
                               onClick={() => {
+                                unlockAudio();
                                 const nextDone = !s.completed;
                                 updateSetField(exIdx, setIdx, 'completed', nextDone);
                                 if (nextDone && !s.isWarmup) {
@@ -1130,8 +1235,11 @@ export function ActiveSessionView({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setRestSecondsLeft(ex.restSec || 90)}
-                    className="inline-flex items-center gap-1.5 text-xs text-[#8FA6C4] hover:text-[#38BDF8] font-mono-tabular"
+                    onClick={() => {
+                      unlockAudio();
+                      setRestSecondsLeft(ex.restSec || 90);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs text-[#8FA6C4] hover:text-[#38BDF8] font-mono-tabular min-h-[36px]"
                   >
                     <Clock className="w-3.5 h-3.5" />
                     Descanso {ex.restSec}s
@@ -1144,7 +1252,7 @@ export function ActiveSessionView({
       </section>
 
       {/* Block 03: Flexible Functional Block + Integrated Box Timer */}
-      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-6 space-y-5">
+      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -1221,7 +1329,7 @@ export function ActiveSessionView({
       </section>
 
       {/* Block 04: Core Finisher + Wrap-up */}
-      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-6 space-y-5">
+      <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-5">
         <div className="space-y-1.5">
           <h3 className="font-display text-2xl font-bold text-[#F1F5F9]">
             04. Finisher Core (Six-Pack) y cierre
