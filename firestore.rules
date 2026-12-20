@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateIso(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userProfileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isAllowedMuscle(m) {
+      return m in [
+        'back_lats',
+        'shoulders_delts',
+        'chest_push',
+        'quads',
+        'posterior_chain',
+        'core_abs',
+        'arms'
+      ];
+    }
+
+    function isAllowedMuscleList(arr, minSize, maxSize) {
+      return arr is list
+        && arr.size() >= minSize
+        && arr.size() <= maxSize
+        && arr.hasOnly([
+          'back_lats',
+          'shoulders_delts',
+          'chest_push',
+          'quads',
+          'posterior_chain',
+          'core_abs',
+          'arms'
+        ]);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'heightCm', 'sex', 'weeklyTarget',
+          'experienceLevel', 'equipment', 'goalSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'heightCm', 'sex', 'weeklyTarget',
+          'experienceLevel', 'equipment', 'goalSummary', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.heightCm is number && data.heightCm >= 100 && data.heightCm <= 250
+        && data.sex in ['male', 'female']
+        && data.weeklyTarget is number && data.weeklyTarget >= 1 && data.weeklyTarget <= 7
+        && data.experienceLevel in ['beginner', 'intermediate', 'advanced']
+        && data.equipment is string && data.equipment.size() >= 1 && data.equipment.size() <= 64
+        && data.goalSummary is string && data.goalSummary.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMetcon(metcon) {
+      return metcon is map
+        && metcon.keys().hasAll(['format', 'title', 'durationMin', 'description', 'movements', 'resultScore', 'completed'])
+        && metcon.keys().hasOnly(['format', 'title', 'durationMin', 'description', 'movements', 'resultScore', 'completed'])
+        && metcon.format in ['EMOM', 'AMRAP', 'For Time', 'Tabata']
+        && metcon.title is string && metcon.title.size() >= 1 && metcon.title.size() <= 120
+        && metcon.durationMin is number && metcon.durationMin >= 1 && metcon.durationMin <= 60
+        && metcon.description is string && metcon.description.size() <= 500
+        && metcon.movements is list && metcon.movements.size() <= 10
+        && (metcon.movements.size() == 0 || (metcon.movements[0] is string && metcon.movements[0].size() <= 160))
+        && metcon.resultScore is string && metcon.resultScore.size() <= 120
+        && metcon.completed is bool;
+    }
+
+    function isValidWorkoutSession(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'dateIso', 'performedAtMs', 'dayType', 'title', 'source',
+          'durationMin', 'rpe', 'totalVolumeKg', 'primaryMuscles', 'secondaryMuscles',
+          'warmupSummary', 'coachRationale', 'strengthExercises', 'metcon',
+          'coreFinisher', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'dateIso', 'performedAtMs', 'dayType', 'title', 'source',
+          'durationMin', 'rpe', 'totalVolumeKg', 'primaryMuscles', 'secondaryMuscles',
+          'warmupSummary', 'coachRationale', 'strengthExercises', 'metcon',
+          'coreFinisher', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidDateIso(data.dateIso)
+        && data.performedAtMs is number && data.performedAtMs >= 1577836800000 && data.performedAtMs <= 4102444800000
+        && data.dayType in ['pull_v', 'legs_core', 'push_shoulders', 'fullbody_posterior']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.source in ['ai', 'template']
+        && data.durationMin is number && data.durationMin >= 5 && data.durationMin <= 240
+        && data.rpe is number && data.rpe >= 1 && data.rpe <= 10
+        && data.totalVolumeKg is number && data.totalVolumeKg >= 0 && data.totalVolumeKg <= 500000
+        && isAllowedMuscleList(data.primaryMuscles, 1, 6)
+        && isAllowedMuscleList(data.secondaryMuscles, 0, 6)
+        && data.warmupSummary is string && data.warmupSummary.size() <= 400
+        && data.coachRationale is string && data.coachRationale.size() <= 600
+        && data.strengthExercises is list
+        && data.strengthExercises.size() >= 1
+        && data.strengthExercises.size() <= 10
+        && data.strengthExercises[0] is map
+        && isValidMetcon(data.metcon)
+        && data.coreFinisher is string && data.coreFinisher.size() <= 400
+        && data.notes is string && data.notes.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBodyMetric(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'dateIso', 'recordedAtMs', 'weightKg', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'dateIso', 'recordedAtMs', 'weightKg', 'waistCm', 'chestCm',
+          'shouldersCm', 'neckCm', 'armCm', 'thighCm', 'vTaperRatio',
+          'estimatedBodyFatPct', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidDateIso(data.dateIso)
+        && data.recordedAtMs is number && data.recordedAtMs >= 1577836800000 && data.recordedAtMs <= 4102444800000
+        && data.weightKg is number && data.weightKg >= 30 && data.weightKg <= 250
+        && (!('waistCm' in data) || (data.waistCm is number && data.waistCm >= 40 && data.waistCm <= 200))
+        && (!('chestCm' in data) || (data.chestCm is number && data.chestCm >= 50 && data.chestCm <= 200))
+        && (!('shouldersCm' in data) || (data.shouldersCm is number && data.shouldersCm >= 60 && data.shouldersCm <= 220))
+        && (!('neckCm' in data) || (data.neckCm is number && data.neckCm >= 20 && data.neckCm <= 70))
+        && (!('armCm' in data) || (data.armCm is number && data.armCm >= 15 && data.armCm <= 75))
+        && (!('thighCm' in data) || (data.thighCm is number && data.thighCm >= 30 && data.thighCm <= 110))
+        && (!('vTaperRatio' in data) || (data.vTaperRatio is number && data.vTaperRatio >= 0.5 && data.vTaperRatio <= 3.0))
+        && (!('estimatedBodyFatPct' in data) || (data.estimatedBodyFatPct is number && data.estimatedBodyFatPct >= 3 && data.estimatedBodyFatPct <= 60))
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExerciseRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'userId', 'exerciseKey', 'exerciseName', 'muscleGroup',
+          'lastWeightKg', 'lastReps', 'lastDateIso',
+          'bestWeightKg', 'bestReps', 'bestEstimated1RM',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'exerciseKey', 'exerciseName', 'muscleGroup',
+          'lastWeightKg', 'lastReps', 'lastDateIso',
+          'bestWeightKg', 'bestReps', 'bestEstimated1RM',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.exerciseKey == recordId
+        && data.exerciseKey is string && data.exerciseKey.size() >= 1 && data.exerciseKey.size() <= 80 && data.exerciseKey.matches('^[a-z0-9_\\-]+$')
+        && data.exerciseName is string && data.exerciseName.size() >= 1 && data.exerciseName.size() <= 100
+        && isAllowedMuscle(data.muscleGroup)
+        && data.lastWeightKg is number && data.lastWeightKg >= 0 && data.lastWeightKg <= 600
+        && data.lastReps is number && data.lastReps >= 1 && data.lastReps <= 200
+        && isValidDateIso(data.lastDateIso)
+        && data.bestWeightKg is number && data.bestWeightKg >= 0 && data.bestWeightKg <= 600
+        && data.bestReps is number && data.bestReps >= 1 && data.bestReps <= 200
+        && data.bestEstimated1RM is number && data.bestEstimated1RM >= 0 && data.bestEstimated1RM <= 800
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update athlete profile preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'heightCm', 'sex', 'weeklyTarget',
+            'experienceLevel', 'equipment', 'goalSummary', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidWorkoutSession(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidWorkoutSession(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId)
+          && (
+            // Action: Update session notes or RPE
+            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'rpe', 'updatedAt'])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      }
+
+      match /metrics/{metricId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(metricId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(metricId)
+          && isValidBodyMetric(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(metricId)
+          && isValidBodyMetric(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId)
+          && (
+            // Action: Edit body measurement entry
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dateIso', 'recordedAtMs', 'weightKg', 'waistCm', 'chestCm',
+              'shouldersCm', 'neckCm', 'armCm', 'thighCm', 'vTaperRatio',
+              'estimatedBodyFatPct', 'notes', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(metricId);
+      }
+
+      match /records/{recordId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidExerciseRecord(incoming(), userId, recordId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidExerciseRecord(incoming(), userId, recordId)
+          && incoming().userId == existing().userId
+          && incoming().exerciseKey == existing().exerciseKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId)
+          && (
+            // Action: Update exercise progressive overload record
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'exerciseName', 'muscleGroup', 'lastWeightKg', 'lastReps', 'lastDateIso',
+              'bestWeightKg', 'bestReps', 'bestEstimated1RM', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(recordId);
+      }
+    }
+  }
+}

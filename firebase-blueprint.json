@@ -1,0 +1,336 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Athlete profile, training targets, and body baseline parameters owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Athlete display name."
+        },
+        "heightCm": {
+          "type": "number",
+          "description": "Athlete height in centimeters (100-250)."
+        },
+        "sex": {
+          "type": "string",
+          "enum": ["male", "female"],
+          "description": "Biological sex used strictly for optional US Navy body fat formula."
+        },
+        "weeklyTarget": {
+          "type": "number",
+          "description": "Weekly target sessions (1-7, default 4)."
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["beginner", "intermediate", "advanced"],
+          "description": "Training experience level."
+        },
+        "equipment": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Available training equipment preset."
+        },
+        "goalSummary": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Personal body recomposition goal description."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "heightCm",
+        "sex",
+        "weeklyTarget",
+        "experienceLevel",
+        "equipment",
+        "goalSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkoutSession": {
+      "title": "WorkoutSession",
+      "description": "Completed hybrid strength + metabolic conditioning session with logged sets, muscle fatigue metadata, and WOD score.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "performedAtMs": {
+          "type": "number",
+          "description": "Epoch timestamp in milliseconds when session was completed."
+        },
+        "dayType": {
+          "type": "string",
+          "enum": ["pull_v", "legs_core", "push_shoulders", "fullbody_posterior"]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "source": {
+          "type": "string",
+          "enum": ["ai", "template"]
+        },
+        "durationMin": {
+          "type": "number"
+        },
+        "rpe": {
+          "type": "number"
+        },
+        "totalVolumeKg": {
+          "type": "number"
+        },
+        "primaryMuscles": {
+          "type": "array",
+          "description": "Primary muscle groups targeted (1 to 6 items)."
+        },
+        "secondaryMuscles": {
+          "type": "array",
+          "description": "Secondary muscle groups worked (0 to 6 items)."
+        },
+        "warmupSummary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "coachRationale": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "strengthExercises": {
+          "type": "array",
+          "description": "Strength exercises with logged sets (1 to 10 items)."
+        },
+        "metcon": {
+          "type": "object",
+          "description": "Metabolic conditioning WOD block and logged result."
+        },
+        "coreFinisher": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "dateIso",
+        "performedAtMs",
+        "dayType",
+        "title",
+        "source",
+        "durationMin",
+        "rpe",
+        "totalVolumeKg",
+        "primaryMuscles",
+        "secondaryMuscles",
+        "warmupSummary",
+        "coachRationale",
+        "strengthExercises",
+        "metcon",
+        "coreFinisher",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BodyMetric": {
+      "title": "BodyMetric",
+      "description": "Body weight and circumference check-in record for recomposition and V-taper tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "recordedAtMs": {
+          "type": "number"
+        },
+        "weightKg": {
+          "type": "number"
+        },
+        "waistCm": {
+          "type": "number"
+        },
+        "chestCm": {
+          "type": "number"
+        },
+        "shouldersCm": {
+          "type": "number"
+        },
+        "neckCm": {
+          "type": "number"
+        },
+        "armCm": {
+          "type": "number"
+        },
+        "thighCm": {
+          "type": "number"
+        },
+        "vTaperRatio": {
+          "type": "number"
+        },
+        "estimatedBodyFatPct": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "dateIso",
+        "recordedAtMs",
+        "weightKg",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExerciseRecord": {
+      "title": "ExerciseRecord",
+      "description": "Progressive overload tracking record per exercise storing last performance and best estimated 1RM.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "exerciseKey": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "exerciseName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "muscleGroup": {
+          "type": "string",
+          "enum": [
+            "back_lats",
+            "shoulders_delts",
+            "chest_push",
+            "quads",
+            "posterior_chain",
+            "core_abs",
+            "arms"
+          ]
+        },
+        "lastWeightKg": {
+          "type": "number"
+        },
+        "lastReps": {
+          "type": "number"
+        },
+        "lastDateIso": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "bestWeightKg": {
+          "type": "number"
+        },
+        "bestReps": {
+          "type": "number"
+        },
+        "bestEstimated1RM": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "exerciseKey",
+        "exerciseName",
+        "muscleGroup",
+        "lastWeightKg",
+        "lastReps",
+        "lastDateIso",
+        "bestWeightKg",
+        "bestReps",
+        "bestEstimated1RM",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private athlete profile document accessible only by the authenticated owner."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkoutSession" },
+      "description": "Completed workout sessions belonging strictly to the parent user."
+    },
+    "/users/{userId}/metrics/{metricId}": {
+      "schema": { "$ref": "#/entities/BodyMetric" },
+      "description": "Body weight and measurement check-in records belonging strictly to the parent user."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/ExerciseRecord" },
+      "description": "Exercise personal records and last used loads belonging strictly to the parent user."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "V-FORGE",
+  "description": "App de entrenamiento híbrido de fuerza y metabólico de 4 días/semana para recomposición corporal, espalda en V, core y control inteligente de fatiga muscular.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
