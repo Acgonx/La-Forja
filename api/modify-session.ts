@@ -80,6 +80,15 @@ const SESSION_SCHEMA = {
               'arms',
             ],
           },
+          role: {
+            type: 'string',
+            enum: ['primary', 'accessory'],
+          },
+          format: {
+            type: 'string',
+            enum: ['classic', 'emom_2min'],
+          },
+          intervalSec: { type: 'integer' },
           targetSets: { type: 'integer' },
           targetReps: { type: 'string' },
           suggestedWeightKg: { type: 'number' },
@@ -90,6 +99,8 @@ const SESSION_SCHEMA = {
           'exerciseKey',
           'name',
           'muscleGroup',
+          'role',
+          'format',
           'targetSets',
           'targetReps',
           'suggestedWeightKg',
@@ -209,14 +220,29 @@ function sanitizeGeneratedSession(
           .replace(/^_|_$/g, '')
           .slice(0, 70);
         const rawName = String(ex.name || '').trim().slice(0, 100);
+        const role =
+          ex.role === 'primary' || ex.role === 'accessory'
+            ? ex.role
+            : idx === 0
+            ? 'primary'
+            : 'accessory';
+        const format: 'classic' | 'emom_2min' =
+          ex.format === 'emom_2min' ? 'emom_2min' : 'classic';
+        const intervalSec =
+          format === 'emom_2min'
+            ? Math.min(240, Math.max(60, Math.round(Number(ex.intervalSec)) || 120))
+            : undefined;
         return {
           exerciseKey: rawKey || `ejercicio_${idx + 1}`,
           name: rawName || `Ejercicio ${idx + 1}`,
           muscleGroup: sanitizeMuscle(ex.muscleGroup) ? ex.muscleGroup : safePrimaryMuscles[0],
+          role,
+          format,
+          ...(intervalSec ? { intervalSec } : {}),
           targetSets: Math.min(6, Math.max(2, Math.round(Number(ex.targetSets)) || 4)),
           targetReps: String(ex.targetReps || '8-10').trim().slice(0, 24) || '8-10',
           suggestedWeightKg: Math.min(400, Math.max(0, Number(ex.suggestedWeightKg) || 0)),
-          restSec: Math.min(240, Math.max(30, Math.round(Number(ex.restSec)) || 90)),
+          restSec: format === 'emom_2min' ? 120 : Math.min(240, Math.max(30, Math.round(Number(ex.restSec)) || 90)),
           cue: String(ex.cue || '').trim().slice(0, 200),
         };
       })
@@ -227,14 +253,16 @@ function sanitizeGeneratedSession(
       ? parsedExercises
       : [
           {
-            exerciseKey: 'dominadas_estrictas',
-            name: 'Dominadas estrictas o jalón al pecho',
+            exerciseKey: 'sentadilla_trasera_barra',
+            name: 'Sentadilla trasera o Goblet Squat',
             muscleGroup: safePrimaryMuscles[0],
+            role: 'primary' as const,
+            format: 'classic' as const,
             targetSets: 4,
-            targetReps: '8-10',
+            targetReps: '6-8',
             suggestedWeightKg: 0,
-            restSec: 90,
-            cue: 'Controla el recorrido y activa las escápulas al iniciar cada repetición.',
+            restSec: 120,
+            cue: 'Controla el recorrido y mantén el core compacto.',
           },
         ];
 
@@ -291,7 +319,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       });
     }
 
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
     const body = parseBody(req.body);
     const instruction =
       typeof body.instruction === 'string' ? body.instruction.trim().slice(0, 400) : '';
@@ -306,7 +337,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       currentSession.dayType as (typeof ALLOWED_DAY_TYPES)[number],
     )
       ? (currentSession.dayType as (typeof ALLOWED_DAY_TYPES)[number])
-      : 'pull_v';
+      : 'legs_core';
     const fallbackDuration =
       typeof currentSession.estimatedDurationMin === 'number'
         ? currentSession.estimatedDurationMin
@@ -316,16 +347,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       ? body.exerciseRecords.slice(0, 20)
       : [];
 
-    const systemInstruction = `Eres un entrenador experto en entrenamiento híbrido tipo CrossFit funcional y recomposición corporal atlética (físico definido y marcado, músculo magro sin hipertrofia excesiva, protagonismo del bloque funcional).
+    const systemInstruction = `Eres un entrenador experto en clases de CrossFit funcional y recomposición corporal Full-Body (físico definido y atlético, 1 básico principal + 1-2 accesorios + bloque funcional protagonista con estabilidad de core/anti-rotación para potenciar six-pack, oblicuos y transverso).
 Tu tarea es MODIFICAR la sesión actual del atleta siguiendo exactamente su instrucción, manteniendo intacto el resto de la sesión que no contradiga la petición.
 
 REGLAS ESTRICTAS:
-1. Aplica con precisión lo que pide el atleta (sustituir ejercicios, adaptar a entrenamiento en casa con su material, cambiar el bloque funcional [campo metcon] a metabólico, 4 bloques rotativos, solo kettlebells, solo mancuernas, cleans/halterofilia o estabilidad de core, variar movimientos para no aburrirse, quitar impactos por molestias, etc.).
-2. CONSERVACIÓN: Para los ejercicios que NO necesiten cambio, conserva exactamente su mismo exerciseKey para preservar el seguimiento de series y marcas previas.
-3. ANTI-SOBREENTRENAMIENTO: Respeta muscleRecoveryState y no introduzcas trabajo pesado en grupos marcados como "Fatigado", salvo que el atleta lo solicite explícitamente (en cuyo caso avisa en coachRationale).
-4. Si añades o sustituyes un ejercicio de fuerza, consulta knownExerciseRecords para sugerir un suggestedWeightKg coherente y asigna un exerciseKey limpio en snake_case ASCII sin acentos.
-5. Explica brevemente en coachRationale qué se ajustó según la instrucción del atleta.
-6. Responde únicamente con JSON válido siguiendo el esquema exacto, en español natural.`;
+1. Aplica con precisión lo que pide el atleta (sustituir ejercicios, pasar el básico principal a formato "emom_2min" cada 2 min con intervalSec: 120 o volver a "classic", adaptar a entrenamiento en casa con su material, cambiar el bloque funcional [campo metcon] a metabólico, 4 bloques rotativos, solo kettlebells, solo mancuernas, cleans/halterofilia o estabilidad de core/anti-rotación, variar movimientos, quitar impactos por molestias, etc.).
+2. CONSERVACIÓN: Para los ejercicios que NO necesiten cambio, conserva exactamente su mismo exerciseKey, role y format para preservar el seguimiento de series y marcas previas.
+3. CORE Y ANTI-ROTACIÓN: Si modificas el bloque funcional (metcon) o el coreFinisher, mantén o refuerza el estímulo de estabilidad de core, anti-rotación, oblicuos, transverso y recto abdominal (six-pack), salvo que el atleta indique molestia abdominal o lumbar.
+4. ANTI-SOBREENTRENAMIENTO: Respeta muscleRecoveryState y no introduzcas trabajo pesado en grupos marcados como "Fatigado", salvo que el atleta lo solicite explícitamente (en cuyo caso avisa en coachRationale).
+5. Si añades o sustituyes un ejercicio de fuerza, consulta knownExerciseRecords para sugerir un suggestedWeightKg coherente y asigna un exerciseKey limpio en snake_case ASCII sin acentos.
+6. Explica brevemente en coachRationale qué se ajustó según la instrucción del atleta.
+7. Responde únicamente con JSON válido siguiendo el esquema exacto, en español natural.`;
 
     const userPrompt = JSON.stringify(
       {

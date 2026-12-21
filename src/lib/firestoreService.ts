@@ -63,7 +63,7 @@ export async function ensureUserProfile(
       weeklyTarget: 4,
       experienceLevel: 'intermediate' as const,
       equipment: 'box_full',
-      goalSummary: 'Recomposición corporal, espalda en V y six-pack (4 días/semana)',
+      goalSummary: 'Recomposición corporal Full-Body en formato clase CrossFit (4 días/semana)',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -134,6 +134,9 @@ export function sanitizeDraftForFirestore(draft: ActiveWorkoutDraft): ActiveWork
       exerciseKey: sanitizeExerciseKey(ex.exerciseKey || `ex_${exIdx + 1}`),
       name: String(ex.name || `Ejercicio ${exIdx + 1}`).slice(0, 100),
       muscleGroup: ex.muscleGroup || 'back_lats',
+      role: ex.role === 'primary' || ex.role === 'accessory' ? ex.role : exIdx === 0 ? 'primary' : 'accessory',
+      format: ex.format === 'emom_2min' ? 'emom_2min' : 'classic',
+      ...(ex.format === 'emom_2min' ? { intervalSec: Math.min(240, Math.max(60, Math.round(Number(ex.intervalSec) || 120))) } : {}),
       targetSets: Math.min(10, Math.max(1, Math.round(Number(ex.targetSets) || 4))),
       targetReps: String(ex.targetReps || '8-10').slice(0, 24),
       suggestedWeightKg: Math.min(600, Math.max(0, Number(ex.suggestedWeightKg) || 0)),
@@ -273,7 +276,7 @@ export async function saveCompletedSession(
 
   // Calculate total effective strength volume (exclude warmup sets)
   let totalVolumeKg = 0;
-  const cleanedExercises = draft.strengthExercises.slice(0, 10).map((ex) => {
+  const cleanedExercises = draft.strengthExercises.slice(0, 10).map((ex, exIdx) => {
     const cleanKey = sanitizeExerciseKey(ex.exerciseKey);
     const workingSets = ex.sets.filter((s) => !s.isWarmup);
     const completedWorking = workingSets.filter((s) => s.completed);
@@ -287,6 +290,9 @@ export async function saveCompletedSession(
       exerciseKey: cleanKey,
       name: ex.name.trim().slice(0, 100) || 'Ejercicio de fuerza',
       muscleGroup: ex.muscleGroup,
+      role: (ex.role === 'primary' || ex.role === 'accessory' ? ex.role : exIdx === 0 ? 'primary' : 'accessory') as 'primary' | 'accessory',
+      format: (ex.format === 'emom_2min' ? 'emom_2min' : 'classic') as 'classic' | 'emom_2min',
+      ...(ex.format === 'emom_2min' ? { intervalSec: Math.min(240, Math.max(60, Math.round(Number(ex.intervalSec) || 120))) } : {}),
       targetSets: Math.min(10, Math.max(1, ex.targetSets)),
       targetReps: String(ex.targetReps).slice(0, 24) || '8-10',
       suggestedWeightKg: Math.min(600, Math.max(0, Number(ex.suggestedWeightKg) || 0)),
@@ -307,7 +313,9 @@ export async function saveCompletedSession(
     cleanedExercises.push({
       exerciseKey: 'sesion_general',
       name: 'Bloque principal de fuerza',
-      muscleGroup: draft.primaryMuscles[0] || 'back_lats',
+      muscleGroup: draft.primaryMuscles[0] || 'quads',
+      role: 'primary',
+      format: 'classic',
       targetSets: 3,
       targetReps: '10',
       suggestedWeightKg: 0,

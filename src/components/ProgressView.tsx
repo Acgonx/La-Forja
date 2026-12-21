@@ -17,8 +17,8 @@ import { Download, Loader2, Plus, Ruler, Save, Trash2, TrendingUp, Trophy } from
 import type { BodyMetric, ExerciseRecord, UserProfile, WorkoutSession } from '../types';
 import type { NewBodyMetricInput } from '../lib/firestoreService';
 import {
+  calculateBodyCompositionMass,
   calculateUsNavyBodyFat,
-  calculateVTaperRatio,
   computeExerciseProgression,
   computeMonthlyComparison,
   computeTrainingRadar,
@@ -73,6 +73,7 @@ export function ProgressView({
 
   // Analytics controls
   const [radarWindow, setRadarWindow] = useState<30 | null>(30);
+  const [trendMode, setTrendMode] = useState<'weight_waist' | 'lean_fat'>('weight_waist');
   const exerciseOptions = useMemo(
     () => getLoggedExerciseOptions(sessions, records),
     [sessions, records],
@@ -114,13 +115,13 @@ export function ProgressView({
     return val.trim() !== '' && Number.isFinite(n) && n > 0 ? n : undefined;
   };
 
-  const previewVTaper = calculateVTaperRatio(parseOpt(shouldersCm), parseOpt(waistCm));
   const previewBf = calculateUsNavyBodyFat(
     profile.sex,
     profile.heightCm,
     parseOpt(waistCm),
     parseOpt(neckCm),
   );
+  const previewComp = calculateBodyCompositionMass(parseOpt(weightKg), previewBf);
 
   const handleSubmitMetric = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,14 +202,23 @@ export function ProgressView({
     }
   };
 
-  // Chronological order for recomposition chart
+  // Chronological order for recomposition charts
   const chartData = [...metrics]
     .sort((a, b) => a.recordedAtMs - b.recordedAtMs)
-    .map((m) => ({
-      date: m.dateIso.slice(5),
-      weightKg: m.weightKg,
-      waistCm: m.waistCm ?? null,
-    }));
+    .map((m) => {
+      const comp = calculateBodyCompositionMass(m.weightKg, m.estimatedBodyFatPct);
+      return {
+        date: m.dateIso.slice(5),
+        weightKg: m.weightKg,
+        waistCm: m.waistCm ?? null,
+        leanMassKg: comp?.leanMassKg ?? null,
+        fatMassKg: comp?.fatMassKg ?? null,
+      };
+    });
+
+  const leanFatChartData = chartData.filter(
+    (pt) => pt.leanMassKg !== null && pt.fatMassKg !== null,
+  );
 
   const latest = metrics[0];
   const oldest = metrics.length > 1 ? metrics[metrics.length - 1] : undefined;
@@ -217,6 +227,26 @@ export function ProgressView({
   const waistDelta =
     latest?.waistCm && oldest?.waistCm
       ? Math.round((latest.waistCm - oldest.waistCm) * 10) / 10
+      : null;
+
+  const latestComp = latest
+    ? calculateBodyCompositionMass(latest.weightKg, latest.estimatedBodyFatPct)
+    : undefined;
+  const metricsWithBf = metrics.filter(
+    (m) => typeof m.estimatedBodyFatPct === 'number' && m.estimatedBodyFatPct > 0,
+  );
+  const oldestWithBf =
+    metricsWithBf.length > 1 ? metricsWithBf[metricsWithBf.length - 1] : undefined;
+  const oldestComp = oldestWithBf
+    ? calculateBodyCompositionMass(oldestWithBf.weightKg, oldestWithBf.estimatedBodyFatPct)
+    : undefined;
+  const leanDelta =
+    latestComp && oldestComp
+      ? Math.round((latestComp.leanMassKg - oldestComp.leanMassKg) * 10) / 10
+      : null;
+  const fatDelta =
+    latestComp && oldestComp
+      ? Math.round((latestComp.fatMassKg - oldestComp.fatMassKg) * 10) / 10
       : null;
 
   const firstExPt = exerciseProgress[0];
@@ -287,25 +317,35 @@ export function ProgressView({
           </div>
           <p className="text-xs font-mono-tabular text-[#8FA6C4]">
             {waistDelta !== null
-              ? `${waistDelta > 0 ? '+' : ''}${waistDelta} cm · Clave para six-pack`
-              : 'Indicador clave de grasa visceral'}
+              ? `${waistDelta > 0 ? '+' : ''}${waistDelta} cm desde inicio`
+              : 'Indicador clave de pérdida de grasa'}
           </p>
         </div>
 
         <div className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-5 space-y-1.5">
-          <span className="text-xs text-[#8FA6C4]">Ratio Espalda en V (Hombros/Cintura)</span>
+          <span className="text-xs text-[#8FA6C4]">Masa magra estimada</span>
           <div className="font-display font-mono-tabular text-3xl font-bold text-[#38BDF8]">
-            {latest?.vTaperRatio ? latest.vTaperRatio.toFixed(2) : '—'}
+            {latestComp ? `${latestComp.leanMassKg.toFixed(1)} kg` : '—'}
           </div>
-          <p className="text-xs text-[#8FA6C4]">Referencia atlética en V: ≥ 1.50–1.61</p>
+          <p className="text-xs font-mono-tabular text-[#8FA6C4]">
+            {leanDelta !== null
+              ? `${leanDelta > 0 ? '+' : ''}${leanDelta} kg desde inicio · Músculo + estructura`
+              : 'Añade cintura y cuello (US Navy)'}
+          </p>
         </div>
 
         <div className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-5 space-y-1.5">
-          <span className="text-xs text-[#8FA6C4]">Grasa estimada (US Navy)</span>
+          <span className="text-xs text-[#8FA6C4]">Masa grasa estimada</span>
           <div className="font-display font-mono-tabular text-3xl font-bold text-[#F1F5F9]">
-            {latest?.estimatedBodyFatPct ? `${latest.estimatedBodyFatPct.toFixed(1)}%` : '—'}
+            {latestComp ? `${latestComp.fatMassKg.toFixed(1)} kg` : '—'}
           </div>
-          <p className="text-xs text-[#8FA6C4]">Estimación por cintura, cuello y altura</p>
+          <p className="text-xs font-mono-tabular text-[#8FA6C4]">
+            {latest?.estimatedBodyFatPct
+              ? `${latest.estimatedBodyFatPct.toFixed(1)}% grasa${
+                  fatDelta !== null ? ` · ${fatDelta > 0 ? '+' : ''}${fatDelta} kg` : ' (US Navy)'
+                }`
+              : 'Estimación por cintura, cuello y altura'}
+          </p>
         </div>
       </section>
 
@@ -319,8 +359,8 @@ export function ProgressView({
                 Perfil de estímulo (Araña)
               </h3>
               <p className="text-xs text-[#8FA6C4]">
-                Equilibrio real entre fuerza, hipertrofia, potencia, resistencia, core y espalda en
-                V.
+                Equilibrio real entre fuerza, tono magro, potencia, resistencia, core y cobertura
+                Full-Body.
               </p>
             </div>
             <div className="flex items-center gap-1 p-1 bg-[#060A12] border border-[#1E2E47] rounded-lg">
@@ -630,8 +670,8 @@ export function ProgressView({
               </h2>
             </div>
             <p className="text-xs text-[#8FA6C4]">
-              Mídete en ayunas cada 7–14 días. Solo el peso es obligatorio; añade hombros y cintura
-              para seguir tu silueta en V.
+              Mídete en ayunas cada 7–14 días. Solo el peso es obligatorio; añade cintura y cuello
+              para estimar tu masa magra y masa grasa (US Navy).
             </p>
           </div>
 
@@ -753,13 +793,20 @@ export function ProgressView({
             </div>
           </div>
 
-          {(previewVTaper || previewBf) && (
+          {(previewBf || previewComp) && (
             <div className="p-3 rounded-lg bg-[#060A12] border border-[#1E2E47] flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular">
-              {previewVTaper && (
-                <span className="text-[#38BDF8]">Ratio V calculado: {previewVTaper.toFixed(2)}</span>
+              {previewComp && (
+                <span className="text-[#38BDF8]">
+                  Masa magra est.: {previewComp.leanMassKg.toFixed(1)} kg
+                </span>
+              )}
+              {previewComp && (
+                <span className="text-[#7DD3FC]">
+                  Masa grasa est.: {previewComp.fatMassKg.toFixed(1)} kg
+                </span>
               )}
               {previewBf && (
-                <span className="text-[#F1F5F9]">% Grasa est. (Navy): {previewBf.toFixed(1)}%</span>
+                <span className="text-[#F1F5F9]">% Grasa (Navy): {previewBf.toFixed(1)}%</span>
               )}
             </div>
           )}
@@ -795,33 +842,127 @@ export function ProgressView({
         {/* Charts Column */}
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="font-display text-2xl font-bold text-[#F1F5F9]">
-                  Tendencia de recomposición (Peso vs. Cintura)
+                  {trendMode === 'weight_waist'
+                    ? 'Tendencia de recomposición (Peso vs. Cintura)'
+                    : 'Tendencia de composición (Masa Magra vs. Grasa)'}
                 </h3>
                 <p className="text-xs text-[#8FA6C4]">
-                  En recomposición real la cintura desciende mientras el peso se mantiene o sube
-                  limpio.
+                  {trendMode === 'weight_waist'
+                    ? 'En recomposición real la cintura desciende mientras el peso se mantiene o baja limpio.'
+                    : 'Estimación US Navy: busca mantener o subir masa magra mientras baja la masa grasa.'}
                 </p>
               </div>
-              <div className="flex items-center gap-4 text-xs font-mono-tabular">
-                <span className="text-[#38BDF8]">— Peso (kg)</span>
-                <span className="text-[#7DD3FC]">-- Cintura (cm)</span>
+              <div className="flex items-center gap-1 p-1 bg-[#060A12] border border-[#1E2E47] rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setTrendMode('weight_waist')}
+                  className={`px-2.5 py-1.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                    trendMode === 'weight_waist'
+                      ? 'bg-[#38BDF8] text-[#03111F] font-semibold'
+                      : 'text-[#8FA6C4] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  Peso / Cintura
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrendMode('lean_fat')}
+                  className={`px-2.5 py-1.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                    trendMode === 'lean_fat'
+                      ? 'bg-[#38BDF8] text-[#03111F] font-semibold'
+                      : 'text-[#8FA6C4] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  Magra / Grasa
+                </button>
               </div>
             </div>
 
-            {chartData.length < 2 ? (
+            <div className="flex items-center gap-4 text-xs font-mono-tabular">
+              {trendMode === 'weight_waist' ? (
+                <>
+                  <span className="text-[#38BDF8]">— Peso (kg)</span>
+                  <span className="text-[#7DD3FC]">-- Cintura (cm)</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-[#38BDF8]">— Masa magra est. (kg)</span>
+                  <span className="text-[#7DD3FC]">-- Masa grasa est. (kg)</span>
+                </>
+              )}
+            </div>
+
+            {trendMode === 'weight_waist' ? (
+              chartData.length < 2 ? (
+                <div className="h-56 flex items-center justify-center border border-dashed border-[#1E2E47] rounded-lg text-center px-6">
+                  <p className="text-xs text-[#8FA6C4]">
+                    Registra al menos 2 check-ins en fechas distintas para visualizar tu curva de
+                    peso y cintura.
+                  </p>
+                </div>
+              ) : (
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
+                    <LineChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                      <CartesianGrid stroke="#1E2E47" strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="date" stroke="#8FA6C4" fontSize={11} />
+                      <YAxis yAxisId="left" stroke="#38BDF8" fontSize={11} domain={['auto', 'auto']} />
+                      <YAxis
+                        yAxisId="right"
+                        orientation="right"
+                        stroke="#7DD3FC"
+                        fontSize={11}
+                        domain={['auto', 'auto']}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#060A12',
+                          borderColor: '#1E2E47',
+                          borderRadius: '8px',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Line
+                        yAxisId="left"
+                        type="monotone"
+                        dataKey="weightKg"
+                        name="Peso (kg)"
+                        stroke="#38BDF8"
+                        strokeWidth={2.5}
+                        dot={{ r: 3, fill: '#38BDF8' }}
+                      />
+                      <Line
+                        yAxisId="right"
+                        type="monotone"
+                        dataKey="waistCm"
+                        name="Cintura (cm)"
+                        stroke="#7DD3FC"
+                        strokeWidth={2.5}
+                        strokeDasharray="5 3"
+                        connectNulls
+                        dot={{ r: 3, fill: '#7DD3FC' }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )
+            ) : leanFatChartData.length < 2 ? (
               <div className="h-56 flex items-center justify-center border border-dashed border-[#1E2E47] rounded-lg text-center px-6">
                 <p className="text-xs text-[#8FA6C4]">
-                  Registra al menos 2 check-ins en fechas distintas para visualizar tu curva de
-                  peso y cintura.
+                  Registra al menos 2 check-ins con peso, cintura y cuello para trazar la evolución
+                  de masa magra frente a masa grasa (US Navy).
                 </p>
               </div>
             ) : (
               <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
-                  <LineChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <LineChart
+                    data={leanFatChartData}
+                    margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+                  >
                     <CartesianGrid stroke="#1E2E47" strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="date" stroke="#8FA6C4" fontSize={11} />
                     <YAxis yAxisId="left" stroke="#38BDF8" fontSize={11} domain={['auto', 'auto']} />
@@ -843,8 +984,8 @@ export function ProgressView({
                     <Line
                       yAxisId="left"
                       type="monotone"
-                      dataKey="weightKg"
-                      name="Peso (kg)"
+                      dataKey="leanMassKg"
+                      name="Masa magra est. (kg)"
                       stroke="#38BDF8"
                       strokeWidth={2.5}
                       dot={{ r: 3, fill: '#38BDF8' }}
@@ -852,12 +993,11 @@ export function ProgressView({
                     <Line
                       yAxisId="right"
                       type="monotone"
-                      dataKey="waistCm"
-                      name="Cintura (cm)"
+                      dataKey="fatMassKg"
+                      name="Masa grasa est. (kg)"
                       stroke="#7DD3FC"
                       strokeWidth={2.5}
                       strokeDasharray="5 3"
-                      connectNulls
                       dot={{ r: 3, fill: '#7DD3FC' }}
                     />
                   </LineChart>
@@ -1001,13 +1141,15 @@ export function ProgressView({
                   <th className="py-2.5 px-2 font-medium text-right">Cintura</th>
                   <th className="py-2.5 px-2 font-medium text-right">Hombros</th>
                   <th className="py-2.5 px-2 font-medium text-right">Pecho</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Ratio V</th>
-                  <th className="py-2.5 px-2 font-medium text-right">% Grasa est.</th>
+                  <th className="py-2.5 px-2 font-medium text-right">Masa magra</th>
+                  <th className="py-2.5 px-2 font-medium text-right">Masa grasa (%)</th>
                   <th className="py-2.5 pl-2 text-right font-medium">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#1E2E47]/70 font-mono-tabular">
-                {metrics.map((m) => (
+                {metrics.map((m) => {
+                  const comp = calculateBodyCompositionMass(m.weightKg, m.estimatedBodyFatPct);
+                  return (
                   <tr key={m.id} className="hover:bg-[#131E31]/60">
                     <td className="py-3 pr-3 text-xs text-[#F1F5F9]">{m.dateIso}</td>
                     <td className="py-3 px-2 text-right text-[#F1F5F9] font-semibold">
@@ -1023,10 +1165,14 @@ export function ProgressView({
                       {m.chestCm ? `${m.chestCm} cm` : '—'}
                     </td>
                     <td className="py-3 px-2 text-right text-[#38BDF8]">
-                      {m.vTaperRatio ? m.vTaperRatio.toFixed(2) : '—'}
+                      {comp ? `${comp.leanMassKg.toFixed(1)} kg` : '—'}
                     </td>
                     <td className="py-3 px-2 text-right text-[#8FA6C4]">
-                      {m.estimatedBodyFatPct ? `${m.estimatedBodyFatPct.toFixed(1)}%` : '—'}
+                      {comp && m.estimatedBodyFatPct
+                        ? `${comp.fatMassKg.toFixed(1)} kg (${m.estimatedBodyFatPct.toFixed(1)}%)`
+                        : m.estimatedBodyFatPct
+                          ? `${m.estimatedBodyFatPct.toFixed(1)}%`
+                          : '—'}
                     </td>
                     <td className="py-3 pl-2 text-right">
                       {confirmDeleteId === m.id ? (
@@ -1061,7 +1207,8 @@ export function ProgressView({
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

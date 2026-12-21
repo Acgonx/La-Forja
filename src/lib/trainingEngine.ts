@@ -11,6 +11,7 @@ import type {
   MuscleRecoveryStatus,
   RadarAxisPoint,
   StrengthExercise,
+  StrengthFormat,
   WorkoutSession,
 } from '../types';
 
@@ -18,12 +19,12 @@ export const MUSCLE_META: Record<
   MuscleGroup,
   { label: string; shortLabel: string; recoveryWindowHours: number }
 > = {
-  back_lats: { label: 'Dorsal y Espalda Alta', shortLabel: 'Dorsal / V', recoveryWindowHours: 56 },
-  shoulders_delts: { label: 'Deltoide Lateral y Hombro', shortLabel: 'Hombros', recoveryWindowHours: 48 },
+  back_lats: { label: 'Espalda y Dorsales', shortLabel: 'Espalda', recoveryWindowHours: 56 },
+  shoulders_delts: { label: 'Hombros y Deltoides', shortLabel: 'Hombros', recoveryWindowHours: 48 },
   chest_push: { label: 'Pecho y Empuje', shortLabel: 'Pecho', recoveryWindowHours: 52 },
   quads: { label: 'Cuádriceps y Pierna', shortLabel: 'Cuádriceps', recoveryWindowHours: 64 },
   posterior_chain: { label: 'Cadena Posterior (Glúteo/Isquio)', shortLabel: 'Posterior', recoveryWindowHours: 64 },
-  core_abs: { label: 'Core y Abdomen', shortLabel: 'Core / Abs', recoveryWindowHours: 36 },
+  core_abs: { label: 'Core y Abdomen', shortLabel: 'Core', recoveryWindowHours: 36 },
   arms: { label: 'Bíceps y Tríceps', shortLabel: 'Brazos', recoveryWindowHours: 44 },
 };
 
@@ -61,23 +62,225 @@ export interface RoutineTemplate {
 
 export const FOUR_DAY_ROUTINE: RoutineTemplate[] = [
   {
-    dayType: 'pull_v',
+    dayType: 'legs_core',
     dayCode: 'Día 1',
-    shortTitle: 'Tirón y Espalda en V',
-    title: 'Día 1: Tracción Vertical/Horizontal (Espalda en V) + Metcon Remo',
-    focusTag: 'Amplitud dorsal · Densidad de espalda · Metabólico de tirón',
+    shortTitle: 'Sentadilla y Core',
+    title: 'Día 1: Fuerza de Sentadilla + Bloque Funcional y Core',
+    focusTag: '1 básico Sentadilla · 2 accesorios pierna/core · WOD funcional',
+    estimatedDurationMin: 55,
+    primaryMuscles: ['quads', 'core_abs'],
+    secondaryMuscles: ['posterior_chain'],
+    description:
+      'Formato clase CrossFit: 1 básico pesado de sentadilla seguido de 2 accesorios de estabilidad unilateral y abdomen, reservando energía para el WOD funcional.',
+    warmupSummary:
+      '7 min: movilidad de tobillo y cadera (90/90), 2 rondas de 12 sentadillas aéreas con pausa, 10 puentes de glúteo y 20s plancha RKC.',
+    strengthExercises: [
+      {
+        exerciseKey: 'sentadilla_trasera_barra',
+        name: 'Sentadilla trasera con barra (Back Squat)',
+        muscleGroup: 'quads',
+        role: 'primary',
+        format: 'classic',
+        targetSets: 4,
+        targetReps: '6-8',
+        suggestedWeightKg: 80,
+        restSec: 120,
+        cue: 'Bracing abdominal firme antes de bajar, rompe paralelo y sube explosivo.',
+      },
+      {
+        exerciseKey: 'sentadilla_bulgara_mancuernas',
+        name: 'Sentadilla búlgara con mancuernas',
+        muscleGroup: 'quads',
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
+        targetReps: '10/pierna',
+        suggestedWeightKg: 16,
+        restSec: 75,
+        cue: 'Controla el descenso y empuja con todo el pie adelantado para definir pierna y glúteo.',
+      },
+      {
+        exerciseKey: 'rueda_abdominal_o_pallof',
+        name: 'Rueda abdominal (Ab Wheel) o Press Pallof',
+        muscleGroup: 'core_abs',
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
+        targetReps: '10-12',
+        suggestedWeightKg: 0,
+        restSec: 60,
+        cue: 'Retroversión pélvica continua; cero arqueo lumbar.',
+      },
+    ],
+    metcon: {
+      format: 'For Time',
+      title: 'Lower Burn & Core 21-15-9',
+      durationMin: 12,
+      description:
+        'Completa 21, 15 y 9 reps de los 3 ejercicios y cierra CADA ronda con 20m por brazo de Suitcase Carry unilateral (anti-flexión lateral) con torso recto (Time Cap 12 min).',
+      movements: [
+        'Wall Balls (9 kg) o Thrusters con mancuernas ligeras',
+        'Box Jumps o Step-Ups rápidos (60 cm)',
+        'V-Ups o Sit-Ups en AbMat (recto abdominal / six-pack)',
+        'Al terminar cada ronda: 20m por brazo de Suitcase Carry unilateral (oblicuos y transverso)',
+      ],
+    },
+    coreFinisher:
+      '3 rondas: 10 Press Pallof con pausa de 2s por lado (anti-rotación oblicuos/transverso) + 25s Hollow Body Hold (transverso y six-pack).',
+  },
+  {
+    dayType: 'push_shoulders',
+    dayCode: 'Día 2',
+    shortTitle: 'Empuje Completo',
+    title: 'Día 2: Fuerza de Empuje + Bloque Funcional EMOM',
+    focusTag: '1 básico Empuje · 2 accesorios pecho/hombro · WOD EMOM',
+    estimatedDurationMin: 55,
+    primaryMuscles: ['chest_push', 'shoulders_delts'],
+    secondaryMuscles: ['arms', 'core_abs'],
+    description:
+      'Trabajo equilibrado de empuje horizontal y vertical para tono y fuerza relativa en tren superior, sin volumen excesivo antes del bloque funcional.',
+    warmupSummary:
+      '7 min: dislocaciones con pica, 2 rondas de 10 flexiones escapulares, 10 rotaciones externas con banda y 15s plancha lateral por lado.',
+    strengthExercises: [
+      {
+        exerciseKey: 'press_banca_barra',
+        name: 'Press de banca con barra olímpica (o mancuernas)',
+        muscleGroup: 'chest_push',
+        role: 'primary',
+        format: 'classic',
+        targetSets: 4,
+        targetReps: '6-8',
+        suggestedWeightKg: 70,
+        restSec: 120,
+        cue: 'Escápulas firmes en el banco, bajada controlada de 2s y empuje limpio.',
+      },
+      {
+        exerciseKey: 'press_militar_barra',
+        name: 'Press militar estricto con barra o mancuernas',
+        muscleGroup: 'shoulders_delts',
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
+        targetReps: '8-10',
+        suggestedWeightKg: 40,
+        restSec: 90,
+        cue: 'Glúteos y abdomen apretados; bloquea alineado sobre tus orejas sin arquear lumbar.',
+      },
+      {
+        exerciseKey: 'fondos_paralelas_o_anillas',
+        name: 'Fondos en paralelas o anillas',
+        muscleGroup: 'arms',
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
+        targetReps: '8-12',
+        suggestedWeightKg: 0,
+        restSec: 75,
+        cue: 'Hombros deprimidos y recorrido completo para reclutar pecho y tríceps.',
+      },
+    ],
+    metcon: {
+      format: 'EMOM',
+      title: 'Upper & Anti-Rotation EMOM 12',
+      durationMin: 12,
+      description:
+        'Cada minuto durante 12 minutos (4 rondas de 3 estaciones). En el minuto 3 prioriza cero rotación de cadera para activar oblicuos y transverso.',
+      movements: [
+        'Min 1: 12 Push Press con mancuernas (15-17.5 kg c/u)',
+        'Min 2: 12 Burpees over dumbbell o 14 cal Assault Bike',
+        'Min 3: 10 Renegade Rows (remos en plancha anti-rotación) + 20s Plancha con toque de hombros lento',
+      ],
+    },
+    coreFinisher:
+      'Tabata 4 min (20s trabajo / 10s descanso) alternando Plancha Serrato con retroversión pélvica (transverso) y Dead Bug lento con disco/mancuerna (six-pack + transverso).',
+  },
+  {
+    dayType: 'fullbody_posterior',
+    dayCode: 'Día 3',
+    shortTitle: 'Bisagra y Potencia',
+    title: 'Día 3: Fuerza de Bisagra de Cadera + WOD Híbrido Full-Body',
+    focusTag: '1 básico Bisagra · 2 accesorios glúteo/potencia · WOD metabólico',
+    estimatedDurationMin: 55,
+    primaryMuscles: ['posterior_chain', 'core_abs'],
+    secondaryMuscles: ['back_lats', 'quads'],
+    description:
+      'Desarrolla fuerza de cadena posterior, glúteo e isquios y potencia atlética con 1 levantamiento principal y 2 accesorios de transferencia directa al WOD.',
+    warmupSummary:
+      '7 min: 500m remo progresivo + 2 rondas de 10 buenos días con barra vacía, 8 inchworms con flexión y 10 bird-dogs controlados.',
+    strengthExercises: [
+      {
+        exerciseKey: 'peso_muerto_rumano_barra',
+        name: 'Peso muerto rumano con barra (RDL)',
+        muscleGroup: 'posterior_chain',
+        role: 'primary',
+        format: 'classic',
+        targetSets: 4,
+        targetReps: '6-8',
+        suggestedWeightKg: 85,
+        restSec: 120,
+        cue: 'Barra pegada a las piernas, cadera atrás activando dorsales e isquios con espalda neutra.',
+      },
+      {
+        exerciseKey: 'hip_thrust_barra',
+        name: 'Hip Thrust con barra o puente de glúteo unilateral',
+        muscleGroup: 'posterior_chain',
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
+        targetReps: '10-12',
+        suggestedWeightKg: 80,
+        restSec: 75,
+        cue: 'Pausa de 1 segundo arriba apretando glúteos sin hiperextender la zona lumbar.',
+      },
+      {
+        exerciseKey: 'hang_power_clean_o_kb_clean',
+        name: 'Hang Power Clean con barra o KB Clean & Press',
+        muscleGroup: 'posterior_chain',
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
+        targetReps: '6',
+        suggestedWeightKg: 50,
+        restSec: 90,
+        cue: 'Extensión explosiva de cadera y recepción sólida con abdomen compacto.',
+      },
+    ],
+    metcon: {
+      format: 'AMRAP',
+      title: 'Box Recomp & Core Stability 14',
+      durationMin: 14,
+      description:
+        'Circuito funcional Full-Body de 14 minutos integrando carga unilateral y anti-rotación en plancha bajo fatiga.',
+      movements: [
+        '10 Dumbbell Devil Press (15 kg c/u) o Burpees + KB Swing',
+        '12 Zancadas alternas con kettlebell en rack unilateral (oblicuos y estabilidad pélvica)',
+        '14 Cal Remo o Bike',
+        '12 Kettlebell Pull-Throughs en plancha (arrastre anti-rotación sin girar cadera)',
+      ],
+    },
+    coreFinisher:
+      '3 rondas: 12 Hanging Leg Raises estrictos (six-pack) + 30s Plancha lateral dinámica por lado (oblicuos y transverso).',
+  },
+  {
+    dayType: 'pull_v',
+    dayCode: 'Día 4',
+    shortTitle: 'Tirón y Espalda',
+    title: 'Día 4: Fuerza de Tirón Completo + Metcon de Tracción',
+    focusTag: '1 básico Tirón · 2 accesorios espalda/hombro posterior · WOD remo',
     estimatedDurationMin: 55,
     primaryMuscles: ['back_lats', 'arms'],
     secondaryMuscles: ['shoulders_delts', 'core_abs'],
     description:
-      'Prioriza la amplitud del dorsal ancho y el deltoide posterior para construir la silueta en V, seguido de un WOD metabólico de tracción.',
+      'Cierra el ciclo equilibrado con tracción vertical y horizontal, salud escapular y definición de espalda y brazos antes del WOD de tracción.',
     warmupSummary:
       '7 min: 400m remo suave + 2 rondas de 10 pull-aparts con banda, 8 retracciones escapulares colgado en barra y 20s hollow hold.',
     strengthExercises: [
       {
         exerciseKey: 'dominadas_lastradas',
-        name: 'Dominadas pronas (lastradas o estrictas)',
+        name: 'Dominadas pronas (estrictas o lastradas)',
         muscleGroup: 'back_lats',
+        role: 'primary',
+        format: 'classic',
         targetSets: 4,
         targetReps: '6-8',
         suggestedWeightKg: 0,
@@ -86,257 +289,44 @@ export const FOUR_DAY_ROUTINE: RoutineTemplate[] = [
       },
       {
         exerciseKey: 'remo_pendlay_barra',
-        name: 'Remo Pendlay con barra olímpica',
+        name: 'Remo Pendlay con barra o Remo unilateral con mancuerna',
         muscleGroup: 'back_lats',
-        targetSets: 4,
+        role: 'accessory',
+        format: 'classic',
+        targetSets: 3,
         targetReps: '8-10',
         suggestedWeightKg: 60,
-        restSec: 90,
-        cue: 'Torso paralelo al suelo, tirón explosivo al abdomen bajo sin balanceo.',
-      },
-      {
-        exerciseKey: 'jalon_unilateral_polea',
-        name: 'Remo o jalón unilateral en polea/anillas',
-        muscleGroup: 'back_lats',
-        targetSets: 3,
-        targetReps: '10-12',
-        suggestedWeightKg: 25,
         restSec: 75,
-        cue: 'Estira por completo el dorsal arriba y lleva el codo hacia la cadera.',
+        cue: 'Torso estable, tirón limpio al abdomen sin balancear la zona lumbar.',
       },
       {
         exerciseKey: 'face_pull_anillas',
         name: 'Face pull en polea o remo alto en anillas',
         muscleGroup: 'shoulders_delts',
+        role: 'accessory',
+        format: 'classic',
         targetSets: 3,
-        targetReps: '14-16',
+        targetReps: '12-15',
         suggestedWeightKg: 20,
         restSec: 60,
-        cue: 'Rotación externa al final para deltoide posterior y salud escapular.',
+        cue: 'Rotación externa al final para deltoide posterior, postura y salud del hombro.',
       },
     ],
     metcon: {
       format: 'AMRAP',
-      title: 'V-Taper Engine 12',
+      title: 'Full-Body Row & Carry Engine 12',
       durationMin: 12,
-      description: 'Máximas rondas y repeticiones en 12 minutos manteniendo ritmo constante sin llegar al fallo técnico.',
+      description:
+        'Máximas rondas y repeticiones en 12 minutos manteniendo el abdomen en bloque en remo, anillas y carga unilateral.',
       movements: [
         '15 cal Remo ergómetro (Concept2)',
         '12 Kettlebell Swings rusos (24 kg)',
-        '10 Ring Rows explosivos',
-        '30 Saltos dobles o 60 simples de comba',
+        '10 Ring Rows explosivos en posición hollow (transverso firme)',
+        '20m por brazo de Suitcase Carry unilateral (KB 20-24 kg, oblicuos anti-flexión lateral)',
       ],
     },
     coreFinisher:
-      '3 rondas (descanso 45s): 10 Toes-to-Bar estrictos (o elevaciones de rodillas al pecho) + 30s Hollow Body Hold.',
-  },
-  {
-    dayType: 'legs_core',
-    dayCode: 'Día 2',
-    shortTitle: 'Pierna Fuerza + Core',
-    title: 'Día 2: Fuerza de Tren Inferior + Core Anti-Rotación y Metcon',
-    focusTag: 'Cuádriceps · Estabilidad central · Six-pack pesado',
-    estimatedDurationMin: 55,
-    primaryMuscles: ['quads', 'core_abs'],
-    secondaryMuscles: ['posterior_chain'],
-    description:
-      'Base de fuerza metabólica con sentadilla y trabajo unilateral para disparar el gasto calórico y fortalecer el abdomen bajo carga.',
-    warmupSummary:
-      '7 min: movilidad de tobillo y cadera (90/90), 2 rondas de 12 sentadillas aéreas con pausa, 10 puentes de glúteo y 20s plancha RKC.',
-    strengthExercises: [
-      {
-        exerciseKey: 'sentadilla_trasera_barra',
-        name: 'Sentadilla trasera con barra (Back Squat)',
-        muscleGroup: 'quads',
-        targetSets: 4,
-        targetReps: '6-8',
-        suggestedWeightKg: 80,
-        restSec: 120,
-        cue: 'Bracing abdominal fuerte antes de bajar, rompe paralelo y sube explosivo.',
-      },
-      {
-        exerciseKey: 'sentadilla_bulgara_mancuernas',
-        name: 'Sentadilla búlgara con mancuernas',
-        muscleGroup: 'quads',
-        targetSets: 3,
-        targetReps: '10/pierna',
-        suggestedWeightKg: 16,
-        restSec: 90,
-        cue: 'Torso ligeramente inclinado, empuja con todo el pie adelantado.',
-      },
-      {
-        exerciseKey: 'prensa_o_front_squat',
-        name: 'Sentadilla frontal o Goblet pesado con kettlebell',
-        muscleGroup: 'quads',
-        targetSets: 3,
-        targetReps: '10-12',
-        suggestedWeightKg: 32,
-        restSec: 75,
-        cue: 'Codos altos y abdomen tenso para evitar colapso torácico.',
-      },
-      {
-        exerciseKey: 'rueda_abdominal_o_pallof',
-        name: 'Rueda abdominal (Ab Wheel) + Press Pallof',
-        muscleGroup: 'core_abs',
-        targetSets: 4,
-        targetReps: '10-12',
-        suggestedWeightKg: 0,
-        restSec: 60,
-        cue: 'Retroversión pélvica continua; no permitas que se arquee la zona lumbar.',
-      },
-    ],
-    metcon: {
-      format: 'For Time',
-      title: 'Lower Burn 21-15-9',
-      durationMin: 12,
-      description: 'Completa 21, luego 15 y luego 9 repeticiones de cada ejercicio en el menor tiempo posible (Time Cap 12 min).',
-      movements: [
-        'Wall Balls (9 kg) o Thrusters con mancuernas ligeras',
-        'Box Jumps o Step-Ups rápidos (60 cm)',
-        'Sit-Ups en AbMat o V-Ups',
-      ],
-    },
-    coreFinisher:
-      '2 rondas: 40m Farmer Carry unilateral (kettlebell pesada 24-32 kg por lado) manteniendo el torso perfectamente recto.',
-  },
-  {
-    dayType: 'push_shoulders',
-    dayCode: 'Día 3',
-    shortTitle: 'Empuje y Hombro Lateral',
-    title: 'Día 3: Empuje Superior + Deltoide Lateral (Anchura) + EMOM',
-    focusTag: 'Anchura de hombros · Pecho superior · Densidad EMOM',
-    estimatedDurationMin: 55,
-    primaryMuscles: ['shoulders_delts', 'chest_push'],
-    secondaryMuscles: ['arms', 'core_abs'],
-    description:
-      'Construye anchura clavicular y definición en pecho/hombros para acentuar el contraste en V sobre una cintura estrecha.',
-    warmupSummary:
-      '7 min: dislocaciones con pica, 2 rondas de 10 flexiones escapulares, 10 rotaciones externas con banda y 15s plancha lateral por lado.',
-    strengthExercises: [
-      {
-        exerciseKey: 'press_militar_barra',
-        name: 'Press militar estricto con barra de pie',
-        muscleGroup: 'shoulders_delts',
-        targetSets: 4,
-        targetReps: '6-8',
-        suggestedWeightKg: 45,
-        restSec: 120,
-        cue: 'Glúteos y abdomen apretados, bloquea la barra alineada sobre tus orejas.',
-      },
-      {
-        exerciseKey: 'press_inclinado_mancuernas',
-        name: 'Press inclinado con mancuernas (30°)',
-        muscleGroup: 'chest_push',
-        targetSets: 4,
-        targetReps: '8-10',
-        suggestedWeightKg: 22,
-        restSec: 90,
-        cue: 'Bajada controlada en 2s hasta estirar el pectoral superior.',
-      },
-      {
-        exerciseKey: 'elevaciones_laterales_mancuerna',
-        name: 'Elevaciones laterales estrictas (mancuerna o polea)',
-        muscleGroup: 'shoulders_delts',
-        targetSets: 4,
-        targetReps: '12-15',
-        suggestedWeightKg: 10,
-        restSec: 60,
-        cue: 'Lleva el peso hacia los lados, no hacia arriba; pausa breve en horizontal.',
-      },
-      {
-        exerciseKey: 'fondos_paralelas_o_anillas',
-        name: 'Fondos en paralelas o anillas (lastrados si dominas 12)',
-        muscleGroup: 'chest_push',
-        targetSets: 3,
-        targetReps: '8-12',
-        suggestedWeightKg: 0,
-        restSec: 75,
-        cue: 'Hombros deprimidos, ligera inclinación hacia delante para reclutar pecho y tríceps.',
-      },
-    ],
-    metcon: {
-      format: 'EMOM',
-      title: 'Upper Conditioning EMOM 12',
-      durationMin: 12,
-      description: 'Cada minuto durante 12 minutos (4 rondas de 3 estaciones). El tiempo sobrante del minuto es tu descanso.',
-      movements: [
-        'Min 1: 12 Push Press con mancuernas (15-17.5 kg c/u)',
-        'Min 2: 12 Burpees over dumbbell o 14 cal Assault Bike',
-        'Min 3: 14 Elevaciones laterales rápidas + 20s Mountain Climbers',
-      ],
-    },
-    coreFinisher:
-      'Tabata 4 min (20s trabajo / 10s descanso) alternando Plancha Serrato en anillas/suelo y Dead Bug lento controlado.',
-  },
-  {
-    dayType: 'fullbody_posterior',
-    dayCode: 'Día 4',
-    shortTitle: 'Cadena Posterior y Funcional',
-    title: 'Día 4: Cadena Posterior Funcional + WOD Híbrido + Six-Pack',
-    focusTag: 'Peso muerto · Potencia funcional · Finisher abdominal',
-    estimatedDurationMin: 60,
-    primaryMuscles: ['posterior_chain', 'back_lats', 'core_abs'],
-    secondaryMuscles: ['shoulders_delts', 'quads'],
-    description:
-      'Cierra la semana con un estímulo potente de cadena posterior, segundo toque indirecto de espalda en V y acondicionamiento estilo clase de CrossFit.',
-    warmupSummary:
-      '8 min: 500m remo progresivo + 2 rondas de 10 buenos días con barra vacía, 8 inchworms con flexión y 10 bird-dogs controlados.',
-    strengthExercises: [
-      {
-        exerciseKey: 'peso_muerto_rumano_barra',
-        name: 'Peso muerto rumano con barra (RDL)',
-        muscleGroup: 'posterior_chain',
-        targetSets: 4,
-        targetReps: '8-10',
-        suggestedWeightKg: 85,
-        restSec: 120,
-        cue: 'Barra pegada a las piernas, cadera atrás activando dorsales e isquios.',
-      },
-      {
-        exerciseKey: 'dominadas_neutras_o_remo_mancuerna',
-        name: 'Remo unilateral con mancuerna pesada (Kroc/apoyo)',
-        muscleGroup: 'back_lats',
-        targetSets: 3,
-        targetReps: '10-12/lado',
-        suggestedWeightKg: 28,
-        restSec: 75,
-        cue: 'Segundo estímulo semanal al dorsal ancho para consolidar la espalda en V.',
-      },
-      {
-        exerciseKey: 'hang_power_clean_o_kb_clean',
-        name: 'Hang Power Clean con barra o Kettlebell Clean & Press',
-        muscleGroup: 'posterior_chain',
-        targetSets: 4,
-        targetReps: '6',
-        suggestedWeightKg: 50,
-        restSec: 90,
-        cue: 'Extensión explosiva de cadera y recepción sólida con abdomen compacto.',
-      },
-      {
-        exerciseKey: 'crunch_polea_alta',
-        name: 'Crunch abdominal en polea alta con cuerda',
-        muscleGroup: 'core_abs',
-        targetSets: 4,
-        targetReps: '12-15',
-        suggestedWeightKg: 30,
-        restSec: 60,
-        cue: 'Flexiona la columna llevando costillas hacia la pelvis; carga progresiva para hipertrofia del six-pack.',
-      },
-    ],
-    metcon: {
-      format: 'AMRAP',
-      title: 'Box Recomp Finisher 14',
-      durationMin: 14,
-      description: 'Circuito funcional de alta densidad metabólica durante 14 minutos continuos.',
-      movements: [
-        '10 Dumbbell Devil Press (15 kg c/u) o Burpees + KB Swing',
-        '12 Zancadas alternas con kettlebell en rack',
-        '14 Cal Remo o Bike',
-        '16 Russian Twists controlados con disco',
-      ],
-    },
-    coreFinisher:
-      '3 rondas sin descanso excesivo: 12 Hanging Leg Raises (colgado en barra) + 30s Plancha lateral por lado.',
+      '3 rondas (descanso 45s): 10 Toes-to-Bar estrictos o elevaciones de rodillas (six-pack) + 10 Press Pallof por lado (anti-rotación oblicuos) + 25s Hollow Body Hold (transverso).',
   },
 ];
 
@@ -385,6 +375,30 @@ export function calculateUsNavyBodyFat(
   const pct = 495 / denom - 450;
   if (!Number.isFinite(pct) || pct < 3 || pct > 55) return undefined;
   return Math.round(pct * 10) / 10;
+}
+
+/**
+ * Transparently derives estimated fat mass (kg) and lean body mass (kg) from weight and US Navy body fat %.
+ * Returns undefined when body fat % is missing so no synthetic numbers are ever fabricated.
+ */
+export function calculateBodyCompositionMass(
+  weightKg?: number,
+  bodyFatPct?: number,
+): { fatMassKg: number; leanMassKg: number } | undefined {
+  if (
+    typeof weightKg !== 'number' ||
+    typeof bodyFatPct !== 'number' ||
+    !Number.isFinite(weightKg) ||
+    !Number.isFinite(bodyFatPct) ||
+    weightKg <= 0 ||
+    bodyFatPct < 3 ||
+    bodyFatPct > 60
+  ) {
+    return undefined;
+  }
+  const fatMassKg = Math.round(weightKg * (bodyFatPct / 100) * 10) / 10;
+  const leanMassKg = Math.round((weightKg - fatMassKg) * 10) / 10;
+  return { fatMassKg, leanMassKg };
 }
 
 /**
@@ -457,13 +471,14 @@ export function recommendNextDay(
 
   if (sorted.length === 0) {
     return {
-      dayType: 'pull_v',
-      reason: 'Inicio de ciclo: arrancamos con Tracción y Espalda en V para priorizar dorsal y establecer tus marcas base.',
+      dayType: 'legs_core',
+      reason:
+        'Inicio de ciclo equilibrado: arrancamos con Día 1 (Sentadilla y Core) + bloque funcional para activar todo el cuerpo.',
       readinessScore: 100,
     };
   }
 
-  let bestDay: DayType = 'pull_v';
+  let bestDay: DayType = 'legs_core';
   let bestScore = -Infinity;
   let bestReadiness = 100;
 
@@ -506,7 +521,7 @@ export function recommendNextDay(
   const reason =
     fatiguedMuscles.length > 0
       ? `Recomendado porque ${readyPrimaries} están frescos mientras evitamos sobrecargar ${fatiguedMuscles.join(' y ')}.`
-      : `Óptimo en la rotación de 4 días: ${readyPrimaries} listos al ${bestReadiness}% para progresar en carga.`;
+      : `Óptimo en la rotación equilibrada de 4 días: ${readyPrimaries} listos al ${bestReadiness}% para progresar en carga.`;
 
   return { dayType: bestDay, reason, readinessScore: bestReadiness };
 }
@@ -515,11 +530,13 @@ export function buildDraftFromTemplate(
   dayType: DayType,
   recordsMap: Map<string, ExerciseRecord>,
   customRationale?: string,
+  strengthFormat: StrengthFormat = 'classic',
 ): ActiveWorkoutDraft {
   const tpl = getDayTemplate(dayType);
+  const useEmomPrimary = strengthFormat === 'emom_2min';
   return {
     dayType: tpl.dayType,
-    title: tpl.title,
+    title: useEmomPrimary ? `${tpl.title} · Fuerza E2MOM` : tpl.title,
     source: 'template',
     estimatedDurationMin: tpl.estimatedDurationMin,
     primaryMuscles: [...tpl.primaryMuscles],
@@ -527,20 +544,33 @@ export function buildDraftFromTemplate(
     warmupSummary: tpl.warmupSummary,
     coachRationale:
       customRationale ||
-      `Plantilla estructurada ${tpl.dayCode} (${tpl.focusTag}) con pesos precargados desde tu historial.`,
-    strengthExercises: tpl.strengthExercises.map((ex) => {
+      `Clase estilo CrossFit ${tpl.dayCode} (${tpl.focusTag})${
+        useEmomPrimary ? ' con levantamiento principal en EMOM cada 2 min (5 rondas)' : ''
+      } y pesos precargados desde tu historial.`,
+    strengthExercises: tpl.strengthExercises.map((ex, idx) => {
       const rec = recordsMap.get(ex.exerciseKey);
       const initialWeight = rec ? rec.lastWeightKg : ex.suggestedWeightKg ?? 0;
-      const defaultReps = parseInt(ex.targetReps, 10) || 8;
+      const isPrimary = ex.role === 'primary' || idx === 0;
+      const isEmom = useEmomPrimary && isPrimary;
+      const setsCount = isEmom ? 5 : ex.targetSets;
+      const targetReps = isEmom ? '5-6' : ex.targetReps;
+      const defaultReps = parseInt(targetReps, 10) || 6;
       return {
         ...ex,
+        role: isPrimary ? 'primary' : 'accessory',
+        format: isEmom ? 'emom_2min' : 'classic',
+        intervalSec: isEmom ? 120 : undefined,
+        targetSets: setsCount,
+        targetReps,
+        restSec: isEmom ? 120 : ex.restSec,
         suggestedWeightKg: initialWeight,
-        sets: Array.from({ length: ex.targetSets }, (_, i) => ({
+        sets: Array.from({ length: setsCount }, (_, i) => ({
           setNumber: i + 1,
           weightKg: initialWeight,
-          reps: rec ? rec.lastReps : defaultReps,
+          reps: rec && !isEmom ? rec.lastReps : defaultReps,
           rpe: 8,
           completed: false,
+          isWarmup: false,
         })),
       };
     }),
@@ -904,11 +934,28 @@ export function computeTrainingRadar(
   }
 
   let heavySets = 0;
-  let hypertrophySets = 0;
+  let leanToneSets = 0;
   let powerEvents = 0;
   let metconMinutes = 0;
   let coreEvents = 0;
-  let vTaperSets = 0;
+
+  const CORE_BODY_ZONES: MuscleGroup[] = [
+    'quads',
+    'posterior_chain',
+    'chest_push',
+    'back_lats',
+    'shoulders_delts',
+    'core_abs',
+  ];
+  const zoneSets: Record<MuscleGroup, number> = {
+    back_lats: 0,
+    shoulders_delts: 0,
+    chest_push: 0,
+    quads: 0,
+    posterior_chain: 0,
+    core_abs: 0,
+    arms: 0,
+  };
 
   for (const s of scoped) {
     // Metcon resistance / aerobic-metabolic work
@@ -926,6 +973,7 @@ export function computeTrainingRadar(
     // Core finisher counts as direct core stimulus
     if (s.coreFinisher && s.coreFinisher.trim().length > 5) {
       coreEvents += 2;
+      zoneSets.core_abs += 1.5;
     }
 
     for (const ex of s.strengthExercises) {
@@ -942,9 +990,9 @@ export function computeTrainingRadar(
         heavySets += setCount;
       }
       if (avgReps >= 8 && avgReps <= 16) {
-        hypertrophySets += setCount;
+        leanToneSets += setCount;
       } else if (avgReps >= 6 && avgReps < 8) {
-        hypertrophySets += setCount * 0.5;
+        leanToneSets += setCount * 0.5;
       }
 
       if (POWER_KEYWORDS.some((kw) => nameLower.includes(kw)) || avgReps <= 6) {
@@ -954,10 +1002,27 @@ export function computeTrainingRadar(
       if (ex.muscleGroup === 'core_abs') {
         coreEvents += setCount;
       }
-      if (ex.muscleGroup === 'back_lats' || ex.muscleGroup === 'shoulders_delts') {
-        vTaperSets += setCount;
+      if (ex.muscleGroup in zoneSets) {
+        zoneSets[ex.muscleGroup] += setCount;
       }
     }
+  }
+
+  // Full-Body balance score: combines zone coverage (65%) + distribution evenness (35%)
+  const zoneValues = CORE_BODY_ZONES.map((z) => zoneSets[z]);
+  const activeZones = zoneValues.filter((v) => v > 0).length;
+  const totalZoneSets = zoneValues.reduce((acc, v) => acc + v, 0);
+  let fullBodyScore = 0;
+  if (totalZoneSets > 0 && activeZones > 0) {
+    const coverageRatio = activeZones / CORE_BODY_ZONES.length;
+    const entropy = zoneValues.reduce((acc, v) => {
+      if (v <= 0) return acc;
+      const p = v / totalZoneSets;
+      return acc - p * Math.log(p);
+    }, 0);
+    const maxEntropy = Math.log(CORE_BODY_ZONES.length);
+    const evennessRatio = maxEntropy > 0 ? Math.min(1, entropy / maxEntropy) : 0;
+    fullBodyScore = Math.min(100, Math.round((coverageRatio * 0.6 + evennessRatio * 0.4) * 100));
   }
 
   // Scale relative to session count so 100 represents strong target volume per session
@@ -968,17 +1033,17 @@ export function computeTrainingRadar(
   const axes: RadarAxisPoint[] = [
     {
       axis: 'Fuerza',
-      score: normalize(heavySets / n, 6),
+      score: normalize(heavySets / n, 5),
       detail: `${Math.round(heavySets)} series efectivas ≤8 reps`,
     },
     {
-      axis: 'Hipertrofia',
-      score: normalize(hypertrophySets / n, 8),
-      detail: `${Math.round(hypertrophySets)} series efectivas 8–16 reps`,
+      axis: 'Tono Magro',
+      score: normalize(leanToneSets / n, 6.5),
+      detail: `${Math.round(leanToneSets)} series efectivas 8–16 reps`,
     },
     {
       axis: 'Potencia',
-      score: normalize(powerEvents / n, 4.5),
+      score: normalize(powerEvents / n, 4),
       detail: `${Math.round(powerEvents)} bloques explosivos / olímpicos`,
     },
     {
@@ -987,14 +1052,14 @@ export function computeTrainingRadar(
       detail: `${Math.round(metconMinutes)} min metabólicos (WOD)`,
     },
     {
-      axis: 'Core / Abs',
-      score: normalize(coreEvents / n, 4.5),
+      axis: 'Core',
+      score: normalize(coreEvents / n, 4),
       detail: `${Math.round(coreEvents)} series/finishers de abdomen`,
     },
     {
-      axis: 'Espalda en V',
-      score: normalize(vTaperSets / n, 5.5),
-      detail: `${Math.round(vTaperSets)} series dorsal y deltoide lateral`,
+      axis: 'Full-Body',
+      score: fullBodyScore,
+      detail: `${activeZones}/${CORE_BODY_ZONES.length} zonas corporales trabajadas en equilibrio`,
     },
   ];
 
@@ -1283,8 +1348,9 @@ export function exportMetricsToCsv(metrics: BodyMetric[]): void {
     'Cuello_cm',
     'Brazo_cm',
     'Muslo_cm',
-    'Ratio_V',
     'Grasa_est_USNavy_pct',
+    'Masa_magra_est_kg',
+    'Masa_grasa_est_kg',
     'Notas',
   ];
 
@@ -1292,6 +1358,7 @@ export function exportMetricsToCsv(metrics: BodyMetric[]): void {
   const sorted = [...metrics].sort((a, b) => b.recordedAtMs - a.recordedAtMs);
 
   for (const m of sorted) {
+    const comp = calculateBodyCompositionMass(m.weightKg, m.estimatedBodyFatPct);
     rows.push(
       [
         m.dateIso,
@@ -1302,8 +1369,9 @@ export function exportMetricsToCsv(metrics: BodyMetric[]): void {
         m.neckCm ?? '',
         m.armCm ?? '',
         m.thighCm ?? '',
-        m.vTaperRatio ?? '',
         m.estimatedBodyFatPct ?? '',
+        comp?.leanMassKg ?? '',
+        comp?.fatMassKg ?? '',
         m.notes,
       ]
         .map(escapeCsvCell)

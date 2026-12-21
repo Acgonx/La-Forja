@@ -20,6 +20,12 @@ export type FunctionalStyle =
   | 'olympic_skill'
   | 'core_stability';
 
+export type StrengthFormat = 'auto' | 'classic' | 'emom_2min';
+
+export type ExerciseStrengthFormat = 'classic' | 'emom_2min';
+
+export type StrengthExerciseRole = 'primary' | 'accessory';
+
 export type TrainingLocation = 'box' | 'home';
 
 export interface HomeEquipmentConfig {
@@ -57,6 +63,9 @@ export interface StrengthExercise {
   exerciseKey: string;
   name: string;
   muscleGroup: MuscleGroup;
+  role?: StrengthExerciseRole;
+  format?: ExerciseStrengthFormat;
+  intervalSec?: number;
   targetSets: number;
   targetReps: string;
   suggestedWeightKg?: number;

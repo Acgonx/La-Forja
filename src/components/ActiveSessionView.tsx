@@ -25,6 +25,7 @@ import type {
 } from '../types';
 import { ALL_MUSCLES, EXERCISE_LIBRARY, MUSCLE_META } from '../lib/trainingEngine';
 import { BoxTimer } from './BoxTimer';
+import { StrengthEmomTimer } from './StrengthEmomTimer';
 import { playFinishCue, unlockAudio } from '../lib/soundEffects';
 
 interface ActiveSessionViewProps {
@@ -46,9 +47,9 @@ interface ActiveSessionViewProps {
 }
 
 const QUICK_AI_PROMPTS = [
+  'Pasa el básico principal a EMOM cada 2 min',
   'Cambia el bloque funcional a 4 bloques con kettlebells',
   'Pasa toda la sesión a solo mancuernas',
-  'Añade cleans o más estabilidad de core',
 ];
 
 const ALTERNATIVE_REASONS = [
@@ -259,6 +260,20 @@ export function ActiveSessionView({
     const next = draft.strengthExercises.filter((_, i) => i !== exIdx);
     if (activeSwapIdx === exIdx) setActiveSwapIdx(null);
     onChangeDraft({ ...draft, strengthExercises: next });
+  };
+
+  const toggleExerciseFormat = (exIdx: number) => {
+    const nextExercises = draft.strengthExercises.map((ex, i) => {
+      if (i !== exIdx) return ex;
+      const toEmom = ex.format !== 'emom_2min';
+      return {
+        ...ex,
+        format: (toEmom ? 'emom_2min' : 'classic') as 'classic' | 'emom_2min',
+        intervalSec: toEmom ? 120 : undefined,
+        restSec: toEmom ? 120 : ex.restSec || 90,
+      };
+    });
+    onChangeDraft({ ...draft, strengthExercises: nextExercises });
   };
 
   const buildExerciseObject = (item: {
@@ -758,6 +773,12 @@ export function ActiveSessionView({
           {draft.strengthExercises.map((ex, exIdx) => {
             const prevRecord = recordsMap.get(ex.exerciseKey);
             const isSwapOpen = activeSwapIdx === exIdx;
+            const isPrimary = ex.role === 'primary' || exIdx === 0;
+            const isEmom = ex.format === 'emom_2min';
+            const workingSetsCount = Math.max(
+              1,
+              ex.sets.filter((st) => !st.isWarmup).length || ex.targetSets,
+            );
             const sameMuscleLibrary = EXERCISE_LIBRARY.filter(
               (item) => item.muscleGroup === ex.muscleGroup && item.exerciseKey !== ex.exerciseKey,
             );
@@ -765,20 +786,50 @@ export function ActiveSessionView({
             return (
               <div
                 key={`${ex.exerciseKey}_${exIdx}`}
-                className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-5 space-y-4"
+                className={`bg-[#0C1320] border rounded-xl p-4 sm:p-5 space-y-4 ${
+                  isPrimary ? 'border-[#38BDF8]/45' : 'border-[#1E2E47]'
+                }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className={`font-semibold ${
+                          isPrimary ? 'text-[#38BDF8]' : 'text-[#8FA6C4]'
+                        }`}
+                      >
+                        {isPrimary ? 'Básico principal' : 'Accesorio'}
+                      </span>
+                      <span className="text-[#1E2E47]">·</span>
+                      <span className="font-mono-tabular text-[#7DD3FC]">
+                        {isEmom
+                          ? `E2MOM ${workingSetsCount * 2}' (${workingSetsCount} rondas cada 2:00)`
+                          : 'Series clásicas'}
+                      </span>
+                    </div>
                     <h4 className="text-base font-semibold text-[#F1F5F9]">{ex.name}</h4>
                     <p className="text-xs text-[#8FA6C4] font-mono-tabular">
                       {MUSCLE_META[ex.muscleGroup]?.shortLabel || ex.muscleGroup} · Objetivo{' '}
-                      {ex.targetSets} × {ex.targetReps} · Descanso {ex.restSec}s
+                      {ex.targetSets} × {ex.targetReps}
+                      {isEmom ? ' · Salida cada 2:00' : ` · Descanso ${ex.restSec}s`}
                     </p>
                     {ex.cue && <p className="text-xs text-[#A5B8D0] pt-0.5">{ex.cue}</p>}
                   </div>
 
                   <div className="flex flex-col sm:items-end gap-2 shrink-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleExerciseFormat(exIdx)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors min-h-[36px] whitespace-nowrap ${
+                          isEmom
+                            ? 'bg-[#131E31] border-[#38BDF8] text-[#38BDF8] font-semibold'
+                            : 'bg-[#060A12] border-[#1E2E47] text-[#8FA6C4] hover:border-[#38BDF8] hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        {isEmom ? 'Pasar a Series' : 'Modo E2MOM 2\''}
+                      </button>
                       <button
                         type="button"
                         onClick={() => openSwapPanel(exIdx)}
@@ -843,6 +894,13 @@ export function ActiveSessionView({
                     </div>
                   </div>
                 </div>
+
+                {isEmom && (
+                  <StrengthEmomTimer
+                    totalRounds={workingSetsCount}
+                    intervalSec={ex.intervalSec || 120}
+                  />
+                )}
 
                 {/* Inline Swap + AI Alternatives / Progressions Drawer */}
                 {isSwapOpen && (
@@ -1332,7 +1390,7 @@ export function ActiveSessionView({
       <section className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-4 sm:p-6 space-y-5">
         <div className="space-y-1.5">
           <h3 className="font-display text-2xl font-bold text-[#F1F5F9]">
-            04. Finisher Core (Six-Pack) y cierre
+            04. Finisher de Core y cierre
           </h3>
           <p className="text-sm text-[#CBD5E1] leading-relaxed">{draft.coreFinisher}</p>
         </div>

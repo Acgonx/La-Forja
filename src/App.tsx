@@ -26,10 +26,13 @@ import type {
   DayType,
   ExerciseAlternative,
   ExerciseRecord,
+  ExerciseStrengthFormat,
   FunctionalStyle,
   HomeEquipmentConfig,
   MuscleGroup,
   NavTab,
+  StrengthExerciseRole,
+  StrengthFormat,
   TrainingLocation,
   UserProfile,
   WorkoutSession,
@@ -568,11 +571,11 @@ function MainApp() {
     showToast('Rutina eliminada. Ya puedes generar otra.');
   }, [updateActiveDraft, showToast]);
 
-  const handleStartTemplate = (dayType: DayType) => {
+  const handleStartTemplate = (dayType: DayType, strengthFormat: StrengthFormat = 'classic') => {
     setAiError(null);
     setModifyError(null);
     setSaveError(null);
-    const draft = buildDraftFromTemplate(dayType, recordsMap);
+    const draft = buildDraftFromTemplate(dayType, recordsMap, undefined, strengthFormat);
     updateActiveDraft(draft, true);
     setActiveTab('workout');
   };
@@ -587,6 +590,7 @@ function MainApp() {
     specificRequests: string,
     trainingLocation: TrainingLocation,
     currentHomeEquipment: HomeEquipmentConfig,
+    strengthFormat: StrengthFormat,
   ) => {
     setGeneratingAI(true);
     setAiError(null);
@@ -603,6 +607,7 @@ function MainApp() {
           sleepScore,
           energyScore,
           functionalStyle,
+          strengthFormat,
           specificRequests,
           trainingLocation,
           homeEquipment: trainingLocation === 'home' ? currentHomeEquipment : undefined,
@@ -657,6 +662,9 @@ function MainApp() {
           exerciseKey: string;
           name: string;
           muscleGroup: ActiveWorkoutDraft['primaryMuscles'][number];
+          role?: StrengthExerciseRole;
+          format?: ExerciseStrengthFormat;
+          intervalSec?: number;
           targetSets: number;
           targetReps: string;
           suggestedWeightKg: number;
@@ -698,14 +706,25 @@ function MainApp() {
         secondaryMuscles: gen.secondaryMuscles,
         warmupSummary: gen.warmupSummary,
         coachRationale: gen.coachRationale,
-        strengthExercises: gen.strengthExercises.map((ex) => {
+        strengthExercises: gen.strengthExercises.map((ex, idx) => {
           const rec = recordsMap.get(ex.exerciseKey);
           const startWeight = ex.suggestedWeightKg || rec?.lastWeightKg || 0;
           const defaultReps = parseInt(ex.targetReps, 10) || rec?.lastReps || 8;
+          const format: ExerciseStrengthFormat =
+            ex.format === 'emom_2min' ? 'emom_2min' : 'classic';
+          const role: StrengthExerciseRole =
+            ex.role === 'primary' || ex.role === 'accessory'
+              ? ex.role
+              : idx === 0
+                ? 'primary'
+                : 'accessory';
           return {
             exerciseKey: ex.exerciseKey,
             name: ex.name,
             muscleGroup: ex.muscleGroup,
+            role,
+            format,
+            ...(format === 'emom_2min' ? { intervalSec: ex.intervalSec || 120 } : {}),
             targetSets: ex.targetSets,
             targetReps: ex.targetReps,
             suggestedWeightKg: startWeight,
@@ -765,10 +784,13 @@ function MainApp() {
             secondaryMuscles: activeDraft.secondaryMuscles,
             warmupSummary: activeDraft.warmupSummary,
             coachRationale: activeDraft.coachRationale,
-            strengthExercises: activeDraft.strengthExercises.map((ex) => ({
+            strengthExercises: activeDraft.strengthExercises.map((ex, idx) => ({
               exerciseKey: ex.exerciseKey,
               name: ex.name,
               muscleGroup: ex.muscleGroup,
+              role: ex.role ?? (idx === 0 ? 'primary' : 'accessory'),
+              format: ex.format ?? 'classic',
+              ...(ex.format === 'emom_2min' ? { intervalSec: ex.intervalSec || 120 } : {}),
               targetSets: ex.targetSets,
               targetReps: ex.targetReps,
               suggestedWeightKg: ex.suggestedWeightKg ?? 0,
@@ -822,6 +844,9 @@ function MainApp() {
           exerciseKey: string;
           name: string;
           muscleGroup: ActiveWorkoutDraft['primaryMuscles'][number];
+          role?: StrengthExerciseRole;
+          format?: ExerciseStrengthFormat;
+          intervalSec?: number;
           targetSets: number;
           targetReps: string;
           suggestedWeightKg: number;
@@ -842,11 +867,19 @@ function MainApp() {
         activeDraft.strengthExercises.map((ex) => [ex.exerciseKey, ex]),
       );
 
-      const mergedExercises = gen.strengthExercises.map((ex) => {
+      const mergedExercises = gen.strengthExercises.map((ex, idx) => {
         const existingEx = existingExercisesByKey.get(ex.exerciseKey);
         const rec = recordsMap.get(ex.exerciseKey);
         const startWeight = ex.suggestedWeightKg || rec?.lastWeightKg || 0;
         const defaultReps = parseInt(ex.targetReps, 10) || rec?.lastReps || 8;
+        const format: ExerciseStrengthFormat =
+          ex.format === 'emom_2min' ? 'emom_2min' : 'classic';
+        const role: StrengthExerciseRole =
+          ex.role === 'primary' || ex.role === 'accessory'
+            ? ex.role
+            : idx === 0
+              ? 'primary'
+              : 'accessory';
 
         const sets = existingEx
           ? existingEx.sets.length === ex.targetSets
@@ -877,6 +910,9 @@ function MainApp() {
           exerciseKey: ex.exerciseKey,
           name: ex.name,
           muscleGroup: ex.muscleGroup,
+          role,
+          format,
+          ...(format === 'emom_2min' ? { intervalSec: ex.intervalSec || 120 } : {}),
           targetSets: ex.targetSets,
           targetReps: ex.targetReps,
           suggestedWeightKg: startWeight,
@@ -1080,7 +1116,7 @@ function MainApp() {
     workout: 'Sesión en vivo · Modo Box',
     progress: 'Progreso y recomposición',
     history: 'Historial de sesiones',
-    plan: 'Rutina híbrida 4 días',
+    plan: 'Ciclo equilibrado 4 días',
   };
 
   return (
@@ -1270,7 +1306,7 @@ function MainApp() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleStartTemplate(recommendation.dayType)}
+                        onClick={() => handleStartTemplate(recommendation.dayType, 'classic')}
                         className="px-5 py-2.5 rounded-lg border border-[#1E2E47] bg-[#060A12] text-sm font-medium text-[#F1F5F9] hover:border-[#38BDF8] min-h-[44px]"
                       >
                         Iniciar día recomendado

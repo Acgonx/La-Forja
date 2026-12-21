@@ -39,15 +39,15 @@ export function AuthScreen({ onSignIn, loading, error, isStandaloneIos }: AuthSc
         <div className="lg:col-span-6 flex flex-col justify-center space-y-7 sm:space-y-8">
           <div className="space-y-4">
             <p className="text-xs font-medium text-[#38BDF8]">
-              Entrenamiento híbrido de box · Nivel intermedio · 50–60 min
+              Formato clase CrossFit · Fuerza + Funcional · 50–60 min
             </p>
             <h1 className="font-display text-4xl sm:text-6xl font-bold tracking-tight leading-[1.04] text-[#F1F5F9]">
-              Fuerza progresiva y entrenamiento funcional sin sobreentrenar
+              Fuerza progresiva y entrenamiento funcional para definir sin sobrecargar
             </h1>
             <p className="text-base text-[#8FA6C4] leading-relaxed max-w-xl">
-              Diseñado para recomposición corporal en 4 sesiones semanales: prioriza amplitud de
-              espalda en V, definición de six-pack y guarda cada kilo, medida corporal y ventana de
-              recuperación muscular en la nube.
+              Diseñado para recomposición corporal Full-Body en 4 sesiones semanales: combina un
+              bloque de fuerza compacto (series o E2MOM) con tu bloque funcional, guardando marcas,
+              masa magra y recuperación muscular en la nube.
             </p>
           </div>
 
@@ -124,10 +124,11 @@ export function AuthScreen({ onSignIn, loading, error, isStandaloneIos }: AuthSc
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 text-[#F1F5F9] text-sm font-semibold">
                 <TrendingUp className="w-4 h-4 text-[#38BDF8] shrink-0" />
-                <span>Ratio Espalda en V</span>
+                <span>Masa Magra y Grasa</span>
               </div>
               <p className="text-xs text-[#8FA6C4] leading-relaxed">
-                Evolución real de peso, cintura, hombros y sobrecarga progresiva en cada ejercicio.
+                Evolución real de peso, cintura, masa magra estimada y sobrecarga progresiva
+                Full-Body.
               </p>
             </div>
           </div>
@@ -151,9 +152,9 @@ export function AuthScreen({ onSignIn, loading, error, isStandaloneIos }: AuthSc
           <div className="absolute inset-0 bg-gradient-to-t from-[#060A12]/90 via-[#060A12]/35 to-transparent" />
           <div className="absolute bottom-0 left-0 right-0 p-6 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-xs text-[#38BDF8] font-semibold">Estructura semanal 4D</p>
+              <p className="text-xs text-[#38BDF8] font-semibold">Ciclo equilibrado 4D</p>
               <p className="font-display text-2xl font-bold text-[#F1F5F9]">
-                Tirón V · Pierna + Core · Empuje Hombro · Posterior Funcional
+                Sentadilla · Empuje · Bisagra · Tirón + Funcional
               </p>
             </div>
             <div className="font-mono-tabular text-xs text-[#7DD3FC]">

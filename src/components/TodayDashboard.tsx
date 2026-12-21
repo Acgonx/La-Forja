@@ -21,10 +21,15 @@ import type {
   FunctionalStyle,
   HomeEquipmentConfig,
   MuscleRecoveryStatus,
+  StrengthFormat,
   TrainingLocation,
   WorkoutSession,
 } from '../types';
-import { FOUR_DAY_ROUTINE, getDayTemplate } from '../lib/trainingEngine';
+import {
+  calculateBodyCompositionMass,
+  FOUR_DAY_ROUTINE,
+  getDayTemplate,
+} from '../lib/trainingEngine';
 
 interface TodayDashboardProps {
   consistency: ConsistencyStats;
@@ -48,8 +53,9 @@ interface TodayDashboardProps {
     specificRequests: string,
     trainingLocation: TrainingLocation,
     homeEquipment: HomeEquipmentConfig,
+    strengthFormat: StrengthFormat,
   ) => Promise<void>;
-  onStartTemplate: (dayType: DayType) => void;
+  onStartTemplate: (dayType: DayType, strengthFormat: StrengthFormat) => void;
   onResumeDraft: () => void;
   onDiscardDraft: () => void;
   onOpenHistory: () => void;
@@ -95,6 +101,12 @@ const FUNCTIONAL_STYLES: { id: FunctionalStyle; label: string; hint: string }[] 
   { id: 'core_stability', label: 'Core & Estabilidad', hint: 'Carries, anti-rotación y control' },
 ];
 
+const STRENGTH_FORMATS: { id: StrengthFormat; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Automático', hint: 'La IA elige entre series clásicas o E2MOM según tu energía' },
+  { id: 'classic', label: 'Series clásicas', hint: '1 básico principal + 1–2 accesorios con descanso libre' },
+  { id: 'emom_2min', label: 'EMOM cada 2 min', hint: 'Básico principal en E2MOM 10\' (5 rondas cada 2:00) + accesorios' },
+];
+
 const QUICK_SPECIFICS = [
   'Meter cleans',
   'Solo mancuernas',
@@ -124,6 +136,7 @@ export function TodayDashboard({
   onOpenProgress,
 }: TodayDashboardProps) {
   const [selectedDay, setSelectedDay] = useState<DayType>(recommendation.dayType);
+  const [strengthFormat, setStrengthFormat] = useState<StrengthFormat>('auto');
   const [trainingLocation, setTrainingLocation] = useState<TrainingLocation>('box');
   const [durationMin, setDurationMin] = useState<number>(55);
   const [sorenessNotes, setSorenessNotes] = useState<string>('');
@@ -140,14 +153,20 @@ export function TodayDashboard({
   const activeTemplate = getDayTemplate(selectedDay);
   const selectedStyleObj =
     FUNCTIONAL_STYLES.find((s) => s.id === functionalStyle) || FUNCTIONAL_STYLES[0];
+  const selectedStrengthFormatObj =
+    STRENGTH_FORMATS.find((f) => f.id === strengthFormat) || STRENGTH_FORMATS[0];
+  const latestComp = calculateBodyCompositionMass(
+    latestMetric?.weightKg,
+    latestMetric?.estimatedBodyFatPct,
+  );
 
   const avgCheckIn = (sleepScore + energyScore) / 2;
   const checkInHint =
     avgCheckIn <= 2.5
-      ? 'Descarga suave: la IA bajará el volumen de fuerza y controlará la intensidad del bloque funcional.'
+      ? 'Descarga suave: 1 básico técnico + 1 accesorio ligero y bloque funcional controlado.'
       : avgCheckIn <= 3.5
-      ? 'Carga moderada: foco en técnica limpia y bloque funcional sostenible (RPE 7–8).'
-      : 'Estado óptimo: fuerza atlética eficiente y bloque funcional protagonista (16–22 min).';
+      ? 'Carga moderada: 1 básico + 1–2 accesorios limpios y bloque funcional sostenible (RPE 7–8).'
+      : 'Estado óptimo: fuerza compacta (1 básico + 1–2 accesorios) y bloque funcional protagonista.';
 
   const toggleQuickSpecific = (chip: string) => {
     const parts = specificRequests
@@ -310,8 +329,8 @@ export function TodayDashboard({
                 )}
               </div>
               <p className="text-xs text-[#8FA6C4] font-mono-tabular">
-                {latestMetric.vTaperRatio
-                  ? `Ratio en V: ${latestMetric.vTaperRatio.toFixed(2)}`
+                {latestComp
+                  ? `Magra ${latestComp.leanMassKg.toFixed(1)} kg · Grasa ${latestComp.fatMassKg.toFixed(1)} kg`
                   : `Registro del ${latestMetric.dateIso}`}
               </p>
             </>
@@ -319,7 +338,7 @@ export function TodayDashboard({
             <>
               <div className="font-display text-2xl font-bold text-[#8FA6C4]">Sin check-in</div>
               <p className="text-xs text-[#8FA6C4]">
-                Añade peso, cintura y hombros para medir tu espalda en V.
+                Añade peso, cintura y cuello para seguir tu masa magra y pérdida de grasa.
               </p>
             </>
           )}
@@ -332,7 +351,7 @@ export function TodayDashboard({
         <div className="lg:col-span-7 bg-[#0C1320] border border-[#1E2E47] rounded-xl p-6 space-y-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8FA6C4]">
-              <span>CrossFit funcional · Definición atlética · Variación semanal</span>
+              <span>Clase CrossFit · Recomposición Full-Body · 1 básico + 1–2 accesorios</span>
               <span className="font-mono-tabular text-[#38BDF8] font-medium">
                 Preparación muscular {recommendation.readinessScore}%
               </span>
@@ -345,7 +364,7 @@ export function TodayDashboard({
 
           <div className="space-y-3">
             <label className="block text-xs font-medium text-[#8FA6C4]">
-              Día del ciclo de 4 días (sugerido automáticamente según tu fatiga)
+              Reparto equilibrado de 4 días (sugerido automáticamente según tu fatiga)
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {FOUR_DAY_ROUTINE.map((tpl) => {
@@ -372,6 +391,36 @@ export function TodayDashboard({
                     </div>
                     <p className="text-sm font-semibold mt-0.5 text-[#F1F5F9]">{tpl.shortTitle}</p>
                     <p className="text-xs text-[#8FA6C4] truncate mt-0.5">{tpl.focusTag}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Strength Block Format: Auto / Classic Sets / EMOM every 2 min */}
+          <div className="p-4 rounded-xl bg-[#060A12] border border-[#1E2E47] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F1F5F9]">
+                <Dumbbell className="w-3.5 h-3.5 text-[#38BDF8]" />
+                Formato del bloque de fuerza (previo al WOD)
+              </span>
+              <span className="text-[11px] text-[#7DD3FC]">{selectedStrengthFormatObj.hint}</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {STRENGTH_FORMATS.map((fmt) => {
+                const active = strengthFormat === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => setStrengthFormat(fmt.id)}
+                    className={`px-2.5 py-2 rounded-lg text-xs border transition-colors min-h-[42px] text-center whitespace-nowrap ${
+                      active
+                        ? 'bg-[#38BDF8] border-[#38BDF8] text-[#03111F] font-semibold'
+                        : 'bg-[#0C1320] border-[#1E2E47] text-[#8FA6C4] hover:border-[#38BDF8]/60 hover:text-[#F1F5F9]'
+                    }`}
+                  >
+                    {fmt.label}
                   </button>
                 );
               })}
@@ -676,6 +725,7 @@ export function TodayDashboard({
                   specificRequests,
                   trainingLocation,
                   homeEquipment,
+                  strengthFormat,
                 )
               }
               className="flex-1 inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] disabled:opacity-60 transition-colors min-h-[48px] whitespace-nowrap"
@@ -698,7 +748,7 @@ export function TodayDashboard({
             <button
               type="button"
               disabled={generatingAI}
-              onClick={() => onStartTemplate(selectedDay)}
+              onClick={() => onStartTemplate(selectedDay, strengthFormat)}
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-lg border border-[#1E2E47] bg-[#060A12] text-[#F1F5F9] hover:border-[#38BDF8] text-sm font-medium transition-colors min-h-[48px] whitespace-nowrap"
             >
               <Dumbbell className="w-4 h-4 text-[#38BDF8]" />
