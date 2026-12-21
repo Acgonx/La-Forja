@@ -11,6 +11,7 @@ import {
   Play,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Zap,
 } from 'lucide-react';
 import type {
@@ -32,6 +33,7 @@ interface TodayDashboardProps {
   recentSessions: WorkoutSession[];
   latestMetric?: BodyMetric;
   hasActiveDraft: boolean;
+  activeDraftTitle?: string;
   homeEquipment: HomeEquipmentConfig;
   onChangeHomeEquipment: (next: HomeEquipmentConfig) => void;
   generatingAI: boolean;
@@ -49,6 +51,7 @@ interface TodayDashboardProps {
   ) => Promise<void>;
   onStartTemplate: (dayType: DayType) => void;
   onResumeDraft: () => void;
+  onDiscardDraft: () => void;
   onOpenHistory: () => void;
   onOpenProgress: () => void;
 }
@@ -108,6 +111,7 @@ export function TodayDashboard({
   recentSessions,
   latestMetric,
   hasActiveDraft,
+  activeDraftTitle,
   homeEquipment,
   onChangeHomeEquipment,
   generatingAI,
@@ -115,6 +119,7 @@ export function TodayDashboard({
   onGenerateAI,
   onStartTemplate,
   onResumeDraft,
+  onDiscardDraft,
   onOpenHistory,
   onOpenProgress,
 }: TodayDashboardProps) {
@@ -126,6 +131,7 @@ export function TodayDashboard({
   const [energyScore, setEnergyScore] = useState<number>(4);
   const [functionalStyle, setFunctionalStyle] = useState<FunctionalStyle>('auto');
   const [specificRequests, setSpecificRequests] = useState<string>('');
+  const [confirmDeleteDraft, setConfirmDeleteDraft] = useState<boolean>(false);
 
   useEffect(() => {
     setSelectedDay(recommendation.dayType);
@@ -168,21 +174,56 @@ export function TodayDashboard({
   return (
     <div className="space-y-8">
       {hasActiveDraft && (
-        <div className="bg-[#0C1320] border border-[#38BDF8]/50 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
+        <div className="bg-[#0C1320] border border-[#38BDF8]/50 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
             <p className="text-xs font-semibold text-[#38BDF8]">Sesión en curso sin guardar</p>
-            <p className="text-sm text-[#F1F5F9]">
-              Tienes una sesión activa abierta en el modo Box. Puedes retomarla donde la dejaste.
+            <p className="text-sm font-medium text-[#F1F5F9] truncate">
+              {activeDraftTitle || 'Tienes una sesión activa abierta en el modo Box.'}
+            </p>
+            <p className="text-xs text-[#8FA6C4]">
+              Puedes retomarla donde la dejaste o eliminarla si prefieres generar otra.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onResumeDraft}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] transition-colors min-h-[44px] whitespace-nowrap shrink-0"
-          >
-            <Play className="w-4 h-4" />
-            Retomar sesión
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onResumeDraft}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#38BDF8] text-[#03111F] text-sm font-semibold hover:bg-[#7DD3FC] transition-colors min-h-[44px] whitespace-nowrap"
+            >
+              <Play className="w-4 h-4" />
+              Retomar sesión
+            </button>
+            {confirmDeleteDraft ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDeleteDraft(false);
+                    onDiscardDraft();
+                  }}
+                  className="px-3.5 py-2.5 rounded-lg bg-rose-500 text-white text-xs font-bold hover:bg-rose-400 transition-colors min-h-[44px] whitespace-nowrap"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteDraft(false)}
+                  className="px-3 py-2.5 rounded-lg border border-[#1E2E47] text-xs text-[#8FA6C4] hover:text-[#F1F5F9] min-h-[44px]"
+                >
+                  No
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteDraft(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-300 text-xs font-semibold hover:bg-rose-500/20 hover:border-rose-400 transition-colors min-h-[44px] whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Eliminar rutina
+              </button>
+            )}
+          </div>
         </div>
       )}
 

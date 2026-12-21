@@ -246,17 +246,60 @@ function MainApp() {
     };
   }, [flushPendingDraftSync]);
 
+  const isStandaloneIos = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      'standalone' in window.navigator &&
+      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone),
+    [],
+  );
+
   useEffect(() => {
-    void getRedirectResult(auth).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'No se pudo completar el acceso con Google.';
-      setAuthError(msg);
-    });
+    let mounted = true;
+    let authStateReceived = false;
+    let redirectSettled = false;
+
+    const tryMarkReady = () => {
+      if (mounted && authStateReceived && redirectSettled) {
+        setAuthReady(true);
+      }
+    };
+
+    // Guard against iOS WebKit ever stalling getRedirectResult
+    const fallbackTimer = window.setTimeout(() => {
+      redirectSettled = true;
+      tryMarkReady();
+    }, 2500);
+
+    void getRedirectResult(auth)
+      .then((res) => {
+        if (mounted && res?.user) {
+          setUser(res.user);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!mounted) return;
+        const msg =
+          err instanceof Error ? err.message : 'No se pudo completar el acceso con Google.';
+        setAuthError(msg);
+      })
+      .finally(() => {
+        window.clearTimeout(fallbackTimer);
+        redirectSettled = true;
+        tryMarkReady();
+      });
 
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!mounted) return;
       setUser(firebaseUser);
-      setAuthReady(true);
+      authStateReceived = true;
+      tryMarkReady();
     });
-    return unsub;
+    return () => {
+      mounted = false;
+      window.clearTimeout(fallbackTimer);
+      unsub();
+    };
   }, []);
 
   const loadUserData = useCallback(async (firebaseUser: User) => {
@@ -475,22 +518,14 @@ function MainApp() {
   const handleSignIn = async () => {
     setAuthLoading(true);
     setAuthError(null);
-    const isStandaloneIos =
-      typeof window !== 'undefined' &&
-      'standalone' in window.navigator &&
-      Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
-
     try {
-      if (isStandaloneIos) {
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      }
       await signInWithPopup(auth, googleProvider);
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code || '';
       if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/operation-not-supported-in-this-environment'
+        !isStandaloneIos &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
       ) {
         try {
           await signInWithRedirect(auth, googleProvider);
@@ -502,7 +537,11 @@ function MainApp() {
               : 'No se pudo completar el acceso con Google.',
           );
         }
-      } else {
+      } else if (isStandaloneIos) {
+        setAuthError(
+          'iOS bloquea el login de Google en el acceso directo antiguo en modo aislado. Borra el icono de inicio, abre la web en Safari y vuelve a pulsar Compartir → Añadir a pantalla de inicio.',
+        );
+      } else if (code !== 'auth/popup-closed-by-user') {
         const msg =
           err instanceof Error ? err.message : 'No se pudo completar el acceso con Google.';
         setAuthError(msg);
@@ -520,6 +559,14 @@ function MainApp() {
       showToast(extractReadableError(err, 'No se pudo cerrar la sesión.'));
     }
   };
+
+  const handleDiscardDraft = useCallback(() => {
+    updateActiveDraft(null, true);
+    setModifyError(null);
+    setSaveError(null);
+    setActiveTab('today');
+    showToast('Rutina eliminada. Ya puedes generar otra.');
+  }, [updateActiveDraft, showToast]);
 
   const handleStartTemplate = (dayType: DayType) => {
     setAiError(null);
@@ -1010,7 +1057,14 @@ function MainApp() {
   }
 
   if (!user) {
-    return <AuthScreen onSignIn={handleSignIn} loading={authLoading} error={authError} />;
+    return (
+      <AuthScreen
+        onSignIn={handleSignIn}
+        loading={authLoading}
+        error={authError}
+        isStandaloneIos={isStandaloneIos}
+      />
+    );
   }
 
   const navItems: { id: NavTab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -1167,6 +1221,7 @@ function MainApp() {
                   recentSessions={sessions}
                   latestMetric={metrics[0]}
                   hasActiveDraft={Boolean(activeDraft)}
+                  activeDraftTitle={activeDraft?.title}
                   homeEquipment={homeEquipment}
                   onChangeHomeEquipment={handleUpdateHomeEquipment}
                   generatingAI={generatingAI}
@@ -1174,6 +1229,7 @@ function MainApp() {
                   onGenerateAI={handleGenerateAI}
                   onStartTemplate={handleStartTemplate}
                   onResumeDraft={() => setActiveTab('workout')}
+                  onDiscardDraft={handleDiscardDraft}
                   onOpenHistory={() => setActiveTab('history')}
                   onOpenProgress={() => setActiveTab('progress')}
                 />
@@ -1192,12 +1248,7 @@ function MainApp() {
                     onModifyWithAI={handleModifyWithAI}
                     onRequestAlternatives={handleRequestAlternatives}
                     onSaveSession={handleSaveSession}
-                    onDiscardDraft={() => {
-                      updateActiveDraft(null, true);
-                      setModifyError(null);
-                      setSaveError(null);
-                      setActiveTab('today');
-                    }}
+                    onDiscardDraft={handleDiscardDraft}
                   />
                 ) : (
                   <div className="bg-[#0C1320] border border-[#1E2E47] rounded-xl p-10 text-center space-y-4 max-w-xl mx-auto">

@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Dumbbell, Flame, ShieldCheck, TrendingUp } from 'lucide-react';
+import { Dumbbell, ExternalLink, Flame, ShieldCheck, TrendingUp } from 'lucide-react';
 
 interface AuthScreenProps {
   onSignIn: () => Promise<void>;
   loading: boolean;
   error: string | null;
+  isStandaloneIos?: boolean;
 }
 
 const HERO_IMG_URL = '/src/assets/images/box_training_hero_1797749417449.jpg';
 
-export function AuthScreen({ onSignIn, loading, error }: AuthScreenProps) {
+export function AuthScreen({ onSignIn, loading, error, isStandaloneIos }: AuthScreenProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
@@ -65,6 +66,31 @@ export function AuthScreen({ onSignIn, loading, error }: AuthScreenProps) {
               </svg>
               {loading ? 'Iniciando sesión...' : 'Continuar con Google'}
             </button>
+
+            {isStandaloneIos && (
+              <div className="p-4 rounded-xl bg-[#0C1320] border border-[#38BDF8]/50 space-y-2.5">
+                <p className="text-xs font-semibold text-[#38BDF8]">
+                  Acceso directo antiguo en iPhone detectado
+                </p>
+                <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                  Apple bloquea el inicio de sesión de Google dentro de los accesos directos en modo
+                  aislado y provoca un bucle de login. Borra este icono de tu pantalla de inicio,
+                  abre la web en Safari y vuelve a pulsar{' '}
+                  <strong className="text-[#F1F5F9]">Compartir → Añadir a pantalla de inicio</strong>{' '}
+                  para quedar conectado sin repetir el login.
+                </p>
+                <a
+                  href={typeof window !== 'undefined' ? window.location.origin : '/'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#38BDF8] hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Abrir en Safari ahora
+                </a>
+              </div>
+            )}
+
             {error && (
               <p className="text-sm text-[#BAE6FD] bg-[#131E31] border border-[#38BDF8]/50 rounded-lg px-4 py-3">
                 {error}
